@@ -1675,6 +1675,37 @@ const TILINGS={
     const d=regular(12,0,0,R12,Math.PI/12),k=2*A12;
     return{protos:[d,...outward(d,'tri',i=>i%2===0)],t1:v(k,0),t2:v(k*.5,k*S3/2)}}},
 
+  /* the two snub tilings complete the 11 Archimedean tilings (Critchlow,
+     Order in Space: 3 regular and 8 semi-regular). Both are chiral */
+  snubsq:{label:'Snub square',g:'Other semi-regular',vf:'3.3.4.3.4',build(){
+    /* two unit squares per cell, turned +15° and −15°; every corner is a square
+       corner, so the triangles are the unit-edge triples between them */
+    const L=Math.sqrt(2+S3), th=Math.PI/12, R=Math.SQRT1_2;
+    const sq=[regular(4,0,0,R,Math.PI/4+th),regular(4,L/2,L/2,R,Math.PI/4-th)];
+    const pts=[], put=q=>{if(!pts.some(o=>len(sub(o,q))<1e-6)) pts.push(q)};
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++) for(const s0 of sq) for(const q of s0) put(add(q,v(i*L,j*L)));
+    const tris=[], one=(a,b)=>Math.abs(len(sub(a,b))-1)<1e-6;
+    for(let a=0;a<pts.length;a++)for(let b=a+1;b<pts.length;b++) if(one(pts[a],pts[b]))
+      for(let c=b+1;c<pts.length;c++) if(one(pts[a],pts[c])&&one(pts[b],pts[c])){
+        const t=[pts[a],pts[b],pts[c]], m=centroid(t);
+        if(m.x>-0.2&&m.x<L+0.2&&m.y>-0.2&&m.y<L+0.2) tris.push(t);
+      }
+    return{protos:[...sq,...tris],t1:v(L,0),t2:v(0,L)}}},
+  snubhex:{label:'Snub hexagonal',g:'Other semi-regular',vf:'3.3.3.3.6',build(){
+    /* triangle grid with hexagons on a √7 lattice: 2·e1+e2 and its 60° turn */
+    const e1=v(1,0),e2=v(.5,S3/2), A=add(mul(e1,2),e2), B=add(mul(e1,-1),mul(e2,3));
+    const holes=[]; for(let m=-2;m<=2;m++)for(let n=-2;n<=2;n++) holes.push(add(mul(A,m),mul(B,n)));
+    const out=[regular(6,0,0,1,0)];
+    for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){
+      const o=add(mul(e1,a),mul(e2,b));
+      for(const t of [[o,add(o,e1),add(o,e2)],[add(o,e1),add(add(o,e1),e2),add(o,e2)]]){
+        const c=centroid(t);
+        if(len(c)>2.8||holes.some(h=>len(sub(c,h))<1)) continue;
+        out.push(t);
+      }
+    }
+    return{protos:out,t1:A,t2:B}}},
+
   /* demi-regular (2-uniform): regular polygons edge to edge, two kinds of
      corner. Each is a dissection of a tiling above, which keeps every edge 1 */
   du36_346:{label:'Hexagons in triangles',g:'Demi-regular (2-uniform)',vf:'[3⁶; 3⁴.6]',build(){
@@ -3108,6 +3139,7 @@ const CTRL={
     ['trihex','Trihexagonal (Kagome) 3.6.3.6'],['octasq','Truncated square 4.8.8'],
     ['rhombitri','Rhombitrihexagonal 3.4.6.4'],['trunchex','Truncated hexagonal 3.12.12'],
     ['trunctrihex','Truncated trihexagonal 4.6.12'],['elongtri','Elongated triangular 3.3.3.4.4'],
+    ['snubsq','Snub square 3.3.4.3.4'],['snubhex','Snub hexagonal 3.3.3.3.6'],
     ['du36_346','Demi-regular [3⁶; 3⁴.6]'],['du36_3434','Demi-regular [3⁶; 3².4.3.4]'],
     ['du36_3344','Demi-regular [3⁶; 3³.4²]'],['du3344_44','Demi-regular [3³.4²; 4⁴]'],
     ['du3464_4612','Demi-regular [3.4.6.4; 4.6.12]']],
@@ -6161,7 +6193,7 @@ function buildLists(){
     if(!rows.length) return '';
     return `<div class="grp">${gname}<em>${gnote}</em></div>`+rows.map(([k,t])=>
       `<div class="item${k===st.tiling?' on':''}" data-t="${k}"><span class="item-thumb" data-th="t:${k}">${THUMBS.get('t:'+k)||''}</span><span class="item-name">${t.label}</span><small>${t.vf}</small></div>`).join('');
-  }).join('')+`<div class="card" style="margin-top:10px"><b>Dual (Laves)</b>Each of these can also be shown as its dual — 18 tessellations in all. Two of the eight Archimedean tilings, the snub square 3.3.4.3.4 and snub hexagonal 3.3.3.3.6, are not yet built.</div>`:'';
+  }).join('')+`<div class="card" style="margin-top:10px"><b>Dual (Laves)</b>Each of these can also be shown as its dual. All 11 Archimedean tilings are here (3 regular and 8 semi-regular, as in Critchlow's <i>Order in Space</i>), including the chiral snub square 3.3.4.3.4 and snub hexagonal 3.3.3.3.6, plus five demi-regular tilings with two kinds of corner.</div>`:'';
   $('tilings').querySelectorAll('[data-t]').forEach(el=>el.onclick=()=>{st.tiling=el.dataset.t;buildLists();render();sync()});
 
   const e=ENGINES.find(x=>x.id===st.engine);
