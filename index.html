@@ -1978,7 +1978,7 @@ function insetConvex(p,d){
    made by insetting them. The multigrid's star motif isn't convex (an inset
    shrinks a star to its kernel), so it's filled and stroked the way the
    polygons-in-contact engine is */
-const convexCells = s => s.engine === 'voro' || (s.engine === 'multi' && !s.mMotif);
+const convexCells = s => s.engine === 'voro' || (s.engine === 'multi' && !s.mMotif) || (s.engine === 'phi' && s.phiForm === 'sun' && s.phiCells);
 function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>17;s^=s<<5;s>>>=0;return s/4294967296}}
 
 /* ---------- repeating seed layouts --------------------------------------
@@ -3006,6 +3006,10 @@ const ENGINES=[
    src:'Robert Fathauer, <i>Tessellations: Mathematics, Art, and Recreation</i>, A K Peters/CRC Press 2021 [29] — ch.6 polyforms and rep-tiles, ch.8 substitution tilings, ch.9 fractal tilings. Answers item 07 of the research catalogue: subdivide a tile configuration at a smaller scale by a stored rule, to a finite depth.'},
   {id:'multi',name:'Quasiperiodic multigrid', sub:'de Bruijn · Penrose', tag:'doc', tagText:'documented', def:{mN:5,mOffset:0.2,scale:40,width:3,round:0,mMotif:false},
    src:'N. G. de Bruijn, <i>Algebraic theory of Penrose\'s non-periodic tilings</i> (1981) [26]; method implemented from the mathematics. Prompted by Bhatia &amp; Reich, <i>Pattern Collider</i> [27]. Relates to the decagonal geometry discussed by Lu &amp; Steinhardt [4] — but this is a mathematical construction, <b>not</b> a claim about historical method.'},
+  {id:'phi', name:'Golden ratio', sub:'φ rectangle · sunflower · pentagram', tag:'doc', tagText:'documented',
+   def:{phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,
+        scale:320,width:1.5,round:0,rotation:0,mode:'line',pal:'ivory',frame:false},
+   src:'Euclid, <i>Elements</i> VI (c. 300 BC): "extreme and mean ratio". The golden rectangle and its spiral of quarter circles; H. Vogel, <i>A better way to construct the sunflower head</i>, Mathematical Biosciences (1979): seed n at n × 137.5°, radius ∝ √n; the pentagon, whose diagonal is φ times its side.'},
   {id:'guil', name:'Guilloché', sub:'Spirograph · rose engine', tag:'doc', tagText:'documented',
    def:{glForm:'hypo',glR:100,glr:30,glD:80,glCopies:1,glSpread:100,glShrink:0,glLobes:12,glAmp:12,glRings:24,glPhase:30,glTile:false,
         scale:300,width:0.6,round:0,rotation:0,mode:'line',pal:'lapis',frame:false},
@@ -3028,6 +3032,10 @@ const MODE_TIPS={construct:'Show the construction guides behind the pattern',lin
    adjusted afterwards. The note says which construction produces it, because a
    look is not a claim about any historic object. */
 const PRESETS=[
+  {name:'Golden spiral',note:'Golden rectangle: cut a square off, the rest is golden again; quarter circles draw the spiral',
+   s:{engine:'phi',phiForm:'rect',phiDepth:12,scale:320,width:1.5,mode:'line',pal:'ivory',frame:false}},
+  {name:'Sunflower cells',note:'500 seeds, each turned by the golden angle 137.5°, as Voronoi cells filled by position',
+   s:{engine:'phi',phiForm:'sun',phiSeeds:500,phiAngle:137.5,phiCells:true,scale:330,width:2,mode:'mosaic',pal:'brass',colourBy:'position',frame:false}},
   {name:'Guilloché rosette',note:'Spirograph 100 : 30 (10 petals), repeated 85 times with a small turn each, as on a banknote',
    s:{engine:'guil',glForm:'hypo',glR:100,glr:30,glD:80,glCopies:85,glSpread:100,scale:300,width:0.6,mode:'line',pal:'lapis',frame:false}},
   {name:'Rose engine dial',note:'Rose-engine lathe: 36 wavy rings with a twist between them, as on a watch dial',
@@ -3060,6 +3068,7 @@ const DEF={engine:'pic',tiling:'octasq',mode:'line',
   tessKochBase:'hex',
   subFam:'sierpinski',subDepth:3,subScale:0.5,subTwist:0,subMask:'all',subSegments:6,subMirror:true,
   mN:5,mOffset:0.2,mDisorder:0,mMotif:false,
+  phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,
   glForm:'hypo',glR:100,glr:30,glD:80,glCopies:1,glSpread:100,glShrink:0,glLobes:12,glAmp:12,glRings:24,glPhase:30,glTile:false,
   subRule:'penrose',subDepth:4,
   vlayout:'hex',vrepeat:3,vjitter:55,vcount:24,vsym:8,vmirror:true,vrelax:2,seed:7,
@@ -3195,6 +3204,17 @@ const CTRL={
   {k:'scale',   label:'Edge length',   min:14,max:120,step:1,unit:' px',len:true},
   {k:'rotation',label:'Rotation',      min:0,max:90,step:1,unit:'°'},
   {k:'round',   label:'Sharp → round', min:0,max:1,step:0.01,pct:true}
+ ],
+ phi:[
+  {k:'phiForm', label:'Form',type:'sel',opts:[
+    ['rect','Golden rectangle and spiral'],['sun','Sunflower: golden angle'],['penta','Pentagram: φ inside φ']]},
+  {k:'phiDepth',label:s=>s.phiForm==='penta'?'Nested stars':'Squares',min:1,max:s=>s.phiForm==='penta'?8:16,step:1,when:s=>s.phiForm!=='sun'},
+  {k:'phiSeeds',label:'Seeds',           min:20,max:1500,step:1,when:s=>s.phiForm==='sun'},
+  {k:'phiAngle',label:'Turn between seeds',min:130,max:145,step:0.01,unit:'°',when:s=>s.phiForm==='sun'},
+  {k:'phiCells',label:'Draw as cells (Voronoi)',type:'chk',when:s=>s.phiForm==='sun'},
+  {k:'phiDot',  label:'Seed size',       min:10,max:100,step:1,unit:'%',when:s=>s.phiForm==='sun'&&!s.phiCells},
+  {k:'scale',   label:'Size',            min:60,max:600,step:1,unit:' px',len:true},
+  {k:'rotation',label:'Rotation',        min:0,max:90,step:1,unit:'°'}
  ],
  guil:[
   {k:'glForm',  label:'Machine',type:'sel',opts:[
@@ -3338,6 +3358,10 @@ function build(){
     const dual=extractDualGrid(tiles, W, H);
     dualLines=dual.dualLines;
     dualNodes=dual.dualNodes;
+  } else if(st.engine==='phi'){
+    const g=golden(st,W,H);
+    for(const x of g.shapes) shapes.push(x);
+    under.push(...g.under); rays.push(...g.rays); dots.push(...g.dots);
   } else if(st.engine==='guil'){
     const g=guilloche(st,W,H);
     /* a loop, not push(...): thousands of curves would overflow the call stack */
@@ -3588,6 +3612,134 @@ function guilloche(s,W,H){
     rays.push([wc,pen]); dots.push(C,wc,pen);
   }
   return {shapes,under,rays,dots};
+}
+
+/* ============================================================ golden ratio
+   φ = (1+√5)/2: cut a line so the whole is to the long part as the long part
+   is to the short (Euclid's "extreme and mean ratio"). Three places it truly
+   is, rather than the myths:
+   · the golden rectangle: cut a square off, the rest is golden again, and
+     quarter circles in the squares draw the golden spiral;
+   · the sunflower: seed n at n × the golden angle (137.5°), radius ∝ √n
+     (Vogel, 1979), whose spiral arms come in Fibonacci numbers;
+   · the pentagram: a pentagon's diagonal is φ × its side, and the star inside
+     it holds a smaller pentagon, φ² times smaller, forever. */
+const GOLDEN_ANGLE=360/(PHI*PHI);   /* 137.507…° */
+function arcPts(c,from,to,n){
+  const r=len(sub(from,c)), a0=Math.atan2(from.y-c.y,from.x-c.x);
+  let d=Math.atan2(to.y-c.y,to.x-c.x)-a0; while(d>Math.PI) d-=TAU; while(d<-Math.PI) d+=TAU;
+  const out=[]; for(let i=0;i<=n;i++){const a=a0+d*i/n;out.push(v(c.x+r*Math.cos(a),c.y+r*Math.sin(a)))}
+  out.open=true; return out;
+}
+/* seeds only reach their near neighbours, so each cell is clipped against the
+   seeds in nearby grid buckets: O(n), where the general helper is O(n²) */
+function nearVoronoi(sites,W,H,reach){
+  /* the seeds' own extent, plus a margin: outer cells stay small, so the search ends soon */
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of sites){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}
+  const box=[v(x0-reach,y0-reach),v(x1+reach,y0-reach),v(x1+reach,y1+reach),v(x0-reach,y1+reach)];
+  const g=new Map(), key=(i,j)=>i+','+j, b=p=>[Math.floor(p.x/reach),Math.floor(p.y/reach)];
+  sites.forEach((p,i)=>{const [x,y]=b(p);const k=key(x,y);if(!g.has(k))g.set(k,[]);g.get(k).push(i)});
+  /* grow the search ring by ring: a cell is final once every seed within twice
+     its farthest corner has been tried (off the golden angle the seeds line up
+     in arms, and a cell's true neighbours can be several buckets away) */
+  const maxRing=Math.ceil(Math.hypot(W,H)/reach)+2;
+  return sites.map((A,i)=>{
+    let cell=box; const [x,y]=b(A);
+    for(let r=0;r<=maxRing;r++){
+      for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;   /* this ring only */
+        for(const j of g.get(key(x+dx,y+dy))||[]){
+          if(j===i) continue; cell=clipHalf(cell,A,sites[j]); if(cell.length<3) return [];
+        }
+      }
+      let far=0; for(const q of cell) far=Math.max(far,len(sub(q,A)));
+      if(r*reach>=2*far) break;
+    }
+    return cell;
+  });
+}
+function golden(s,W,H){
+  const shapes=[],under=[],rays=[],dots=[], rot0=(s.rotation||0)*Math.PI/180, C=v(W/2,H/2);
+  const turn=p=>add(C,rot(sub(p,C),rot0));
+  const turnOpen=pts=>Object.assign(pts.map(turn),{open:true});   /* map() drops the open flag */
+  if(s.phiForm==='sun'){
+    const N=Math.round(s.phiSeeds), Rmax=s.scale, c=Rmax/Math.sqrt(N), ang=s.phiAngle*Math.PI/180, sites=[];
+    for(let n=1;n<=N;n++){const r=c*Math.sqrt(n), a=n*ang+rot0; sites.push(v(C.x+r*Math.cos(a),C.y+r*Math.sin(a)))}
+    if(s.phiCells){
+      /* cells, clipped to a disc just outside the last seed so the edge is round */
+      const cells=nearVoronoi(sites,W,H,c*3.2), disc=regular(96,C.x,C.y,Rmax+c*0.9,0);
+      cells.forEach((cl,i)=>{ if(cl.length<3) return;
+        let q=cl; for(let k=0;k<disc.length&&q.length>=3;k++){const a=disc[k],bb=disc[(k+1)%disc.length],nm=norm(v(-(bb.y-a.y),bb.x-a.x));q=clipPlane(q,nm,nm.x*a.x+nm.y*a.y)}
+        if(q.length>=3) shapes.push({pts:q,c:sites[i],n:q.length,cls:i%13});
+      });
+    }else{
+      sites.forEach((p,i)=>shapes.push({pts:regular(10,p.x,p.y,c*s.phiDot/100*0.5*(0.6+0.4*Math.sqrt((i+1)/N)),0),c:p,n:10,cls:i%13}));
+    }
+    if(s.mode==='construct'){
+      /* the spiral arms (parastichies): seed n to n+F for two Fibonacci numbers */
+      const fib=[1,2,3,5,8,13,21,34,55,89,144,233,377];
+      const near=fib.filter(F=>F<=Math.sqrt(N)*1.6), [f1,f2]=near.slice(-2);
+      for(const F of [f1,f2]) if(F) for(let n=0;n+F<N;n++) rays.push([sites[n],sites[n+F]]);
+      dots.push(C);
+    }
+    return {shapes,under,rays,dots,info:{N}};
+  }
+  if(s.phiForm==='penta'){
+    /* nested pentagrams: each level's inner pentagon, turned 36°, is φ² smaller */
+    const depth=Math.round(s.phiDepth); let R=s.scale, ph=-Math.PI/2+rot0;
+    for(let k=0;k<depth&&R>1.5;k++){
+      const P=regular(5,C.x,C.y,R,ph), star=[0,2,4,1,3].map(i=>P[i]);
+      shapes.push({pts:P,c:C,n:5,cls:2*k},{pts:star,c:C,n:5,cls:2*k+1});
+      if(s.mode==='construct') for(let i=0;i<5;i++) rays.push([P[i],P[(i+2)%5]]);
+      R/=PHI*PHI; ph+=Math.PI/5;
+    }
+    return {shapes,under,rays,dots,info:{}};
+  }
+  /* golden rectangle, as large as fits; squares cut off in turn, whirling inwards */
+  const Wr=Math.min(s.scale*2,W*0.92,H*0.92*PHI), Hr=Wr/PHI;
+  let x=C.x-Wr/2, y=C.y-Hr/2, w=Wr, h=Hr, prev=null;
+  if(s.mode==='construct'){
+    /* the compass step: from the first square's base midpoint, swing its top corner down */
+    const m=v(x+Hr/2,y+Hr), top=v(x+Hr,y);
+    under.push([turn(v(x,y)),turn(v(x+Hr,y)),turn(v(x+Hr,y+Hr)),turn(v(x,y+Hr))]);
+    shapes.push({pts:turnOpen(arcPts(m,top,v(x+Wr,y+Hr),24)),c:C,n:0,cls:9});
+    dots.push(turn(m));
+    /* two diagonals meet at the spiral's eye */
+    rays.push([turn(v(x,y+Hr)),turn(v(x+Wr,y))],[turn(v(x+Wr,y+Hr)),turn(v(x+Hr,y))]);
+  }
+  /* first every square, then the spiral through them */
+  const depth=Math.round(s.phiDepth), sqs=[];
+  for(let k=0;k<depth&&Math.min(w,h)>0.8;k++){
+    const side=Math.min(w,h), dir=k%4;   /* left, top, right, bottom */
+    let sx=x, sy=y, rest;
+    if(dir===0) rest=[x+side,y,w-side,h];
+    else if(dir===1) rest=[x,y+side,w,h-side];
+    else if(dir===2){sx=x+w-side; rest=[x,y,w-side,h]}
+    else{sy=y+h-side; rest=[x,y,w,h-side]}
+    const pts=[v(sx,sy),v(sx+side,sy),v(sx+side,sy+side),v(sx,sy+side)];
+    sqs.push({pts,side,rest});
+    shapes.push({pts:pts.map(turn),c:turn(v(sx+side/2,sy+side/2)),n:4,cls:k});
+    [x,y,w,h]=rest;
+  }
+  /* each quarter circle ends on the corner its square shares with the next,
+     starts where the last one ended, and turns round the corner between */
+  const near=(a,b,t)=>len(sub(a,b))<t;
+  let start=null;
+  sqs.forEach((q,k)=>{
+    const t=q.side*1e-3, nx=sqs[k+1];
+    const end=nx?q.pts.find(a=>nx.pts.some(b=>near(a,b,t))):null;
+    const inRest=a=>a.x>=q.rest[0]-t&&a.x<=q.rest[0]+q.rest[2]+t&&a.y>=q.rest[1]-t&&a.y<=q.rest[1]+q.rest[3]+t;
+    let from=start, to=end;
+    if(!from&&to) from=q.pts.find(a=>Math.abs(len(sub(a,to))-q.side*Math.SQRT2)<t);   /* the first: opposite its end */
+    if(from&&!to) to=q.pts.find(a=>Math.abs(len(sub(a,from))-q.side*Math.SQRT2)<t);   /* the last: opposite its start */
+    if(!from||!to) return;
+    const cs=q.pts.filter(a=>Math.abs(len(sub(a,from))-q.side)<t&&Math.abs(len(sub(a,to))-q.side)<t);
+    const c0=cs.find(inRest)||cs[0];
+    if(c0&&s.mode!=='mosaic'&&s.mode!=='jali') shapes.push({pts:turnOpen(arcPts(c0,from,to,Math.max(6,Math.ceil(q.side/4)))),c:C,n:0,cls:k});
+    start=to;
+  });
+  return {shapes,under,rays,dots,info:{}};
 }
 
 /* ============================================================ grid designer
@@ -4808,6 +4960,7 @@ function editSig(){
     case 'tess': return st.tessFam === 'regular' ? `tess:${st.tessType}`
       : `tess:${st.subFam}:${st.subFam === 'rosette' ? st.subSegments + (st.subMirror ? 'm' : '') : st.subFam === 'koch' ? st.tessKochBase : ''}`;
     case 'voro': return `voro:${st.vlayout}`;
+    case 'phi': return `phi:${st.phiForm}:${st.phiForm === 'sun' && st.phiCells ? 1 : 0}`;
     case 'guil': return `guil:${st.glForm}:${st.glTile ? 1 : 0}`;
     case 'subst': return `subst:${st.subRule}`;
     default: return st.engine;
@@ -5636,6 +5789,14 @@ function updateInfo(shapes,measured){
     const R=SUBST[st.subRule]||SUBST.penrose;
     bits.push(`<b>${R.name}</b>`,`depth ${st.subDepth}`,`${shapes.length} tiles`,`scale ${R.factor}`);
     if(!R.areaExact) bits.push('<span class="warn">fractal — not area filling</span>');
+  }
+  if(st.engine==='phi'){
+    if(st.phiForm==='sun'){
+      const off=Math.abs(st.phiAngle-GOLDEN_ANGLE);
+      bits.push(`<b>${Math.round(st.phiSeeds)} seeds at ${(+st.phiAngle).toFixed(2)}°</b>`,
+        off<0.05?'the golden angle (137.51°): seeds pack evenly':`${off.toFixed(2)}° off the golden angle: gaps and straight arms appear`);
+    }else if(st.phiForm==='penta') bits.push(`<b>${Math.round(st.phiDepth)} nested pentagrams</b>`,'diagonal : side = φ','each star φ² smaller');
+    else bits.push(`<b>φ = ${PHI.toFixed(6)}…</b>`,`${Math.round(st.phiDepth)} squares`,'every leftover rectangle is golden again');
   }
   if(st.engine==='guil'){
     if(guilSpiro(st)){ const t=guilTeeth(st);
@@ -6704,6 +6865,17 @@ function doRandomise(){
     st.tiling = ks[Math.floor(R()*ks.length)];
     st.angle = 20 + Math.floor(R()*55);
     st.dual = R() < 0.35;
+  } else if(st.engine === 'phi'){
+    st.phiForm = ['rect','sun','sun','penta'][Math.floor(R()*4)];
+    st.phiDepth = 4 + Math.floor(R()*10);
+    st.phiSeeds = 100 + Math.floor(R()*900);
+    st.phiAngle = R() < 0.6 ? 137.5 : +(132 + R()*12).toFixed(2);
+    st.phiCells = R() < 0.6;
+    st.phiDot = 40 + Math.floor(R()*60);
+    clampAll();
+    buildLists(); buildParams(); render(); sync();
+    showToast('Generated random variations', 'info');
+    return;
   } else if(st.engine === 'guil'){
     st.glForm = ['hypo','hypo','epi','rose','wave'][Math.floor(R()*5)];
     st.glR = 40 + Math.floor(R()*120);
