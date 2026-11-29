@@ -2789,7 +2789,8 @@ const PALETTES=[
   {id:'chrome',     name:'Chrome & Platinum',     bg:'#0f1115', ink:'#ffffff', acc:'#38bdf8', mat:'#181b22', open:'#f1f5f9', grout:'#0f172a', fills:['#1e2530','#333d4d','#526075','#7b8ca3','#adbcd1','#f8fafc']},
   {id:'emerald',    name:'Emerald & Gold',        bg:'#04160f', ink:'#fef08a', acc:'#eab308', mat:'#08251b', open:'#ecfdf5', grout:'#03120d', fills:['#063323','#0a4d35','#0f6b4a','#158f64','#22c55e','#86efac']},
   {id:'bronze',     name:'Antique Bronze Patina', bg:'#14100c', ink:'#e5d8c3', acc:'#c89852', mat:'#1c1712', open:'#fbf6ee', grout:'#19130d', fills:['#3d2e1c','#5c4527','#7d603a','#a48151','#c89852','#ebd2a4']},
-  {id:'terracotta', name:'Tuscan Terracotta',     bg:'#1a0f0a', ink:'#fceee7', acc:'#df693d', mat:'#28160f', open:'#fdf5f0', grout:'#fceee7', fills:['#5e2413','#82331b','#ab4626','#cf5e35','#e7835f','#f4b59c']}
+  {id:'terracotta', name:'Tuscan Terracotta',     bg:'#1a0f0a', ink:'#fceee7', acc:'#df693d', mat:'#28160f', open:'#fdf5f0', grout:'#fceee7', fills:['#5e2413','#82331b','#ab4626','#cf5e35','#e7835f','#f4b59c']},
+  {id:'rainbow',    name:'Rainbow spectrum',      bg:'#0b0b12', ink:'#ffffff', acc:'#f472b6', mat:'#15151f', open:'#f8fafc', grout:'#0b0b12', fills:['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#a855f7']}
 ];
 
 /* ============================================================ colour system
@@ -2829,13 +2830,43 @@ function genPalette(s){
     acc:hsl2hex(s.cHue+s.cSpread*0.2,Math.min(80,s.cSat+10),62),
     mat:ink, open:bg, grout, fills};
 }
-const paletteOf=s=>{
+const basePalette=s=>{
   if(s.palMode==='custom') return genPalette(s);
   if(typeof s.pal==='string'){
     const found=PALETTES.find(p=>p.id===s.pal);
     if(found) return found;
   }
   return PALETTES[s.pal] || PALETTES[0];
+};
+const isGradient=s=>s.colourBy==='radial'||s.colourBy==='linear';
+/* a gradient blends the palette's fills into `gradSteps` colours, evenly
+   interpolated, so the tiles shade smoothly instead of jumping between six */
+function rampFills(fills,steps){
+  const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255]};
+  const hex=c=>'#'+c.map(x=>Math.round(x).toString(16).padStart(2,'0')).join('');
+  const out=[], k=fills.length-1;
+  for(let i=0;i<steps;i++){
+    const t=steps<2?0:i/(steps-1)*k, j=Math.min(k-1,Math.floor(t)), f=t-j;
+    if(k<1){ out.push(fills[0]); continue; }
+    const a=rgb(fills[j]), b=rgb(fills[j+1]);
+    out.push(hex(a.map((x,q)=>x+(b[q]-x)*f)));
+  }
+  return out;
+}
+const paletteOf=s=>{
+  let P=basePalette(s);
+  if(isGradient(s)) P=Object.assign({},P,{fills:rampFills(P.fills,Math.max(2,Math.round(s.gradSteps||12)))});
+  /* a chosen background is the paper behind lines, the grout between tiles
+     and the holes in a cut-out panel: whatever shows behind the pattern */
+  if(s.bgMode==='custom'&&/^#?[0-9a-f]{6}$/i.test(s.bgColor||'')){
+    const c='#'+String(s.bgColor).replace('#','');
+    P=Object.assign({},P,{bg:c,grout:c,open:c});
+    /* keep the ink readable: dark ink on a light background, light on a dark one */
+    const light=getLuminance(c)>0.4;
+    if(light&&getLuminance(P.ink)>0.4) P.ink='#1f1f26';
+    if(!light&&getLuminance(P.ink)<0.2) P.ink='#f4f4f5';
+  }
+  return P;
 };
 
 /* ============================================================ WCAG contrast calculation */
@@ -3002,10 +3033,48 @@ function hex2hsl(h){
 /* a stroke must stay visible on the dark ground, so the ramp's darkest steps
    are lifted to a readable lightness for line work (fills keep the full ramp) */
 const strokeSafe=c=>{const [h,s,l]=hex2hsl(c);return l>=62?c:hsl2hex(h,s,62)};
-function strokeColours(shapes,P){
+/* lines must stand out from whatever is behind them: lifted on a dark
+   background, deepened on a light one */
+const strokeOn=(c,bg)=>{const [h,s,l]=hex2hsl(c);
+  if(getLuminance(bg||'#000000')>0.4) return l<=42?c:hsl2hex(h,s,42);
+  return l>=62?c:hsl2hex(h,s,62)};
+/* how far the drawing reaches, so a gradient spans the drawing rather than the
+   whole page: a small motif in the middle still gets every colour */
+function gradExtent(shapes){
+  const C=v(W/2,H/2), a=(st.gradAngle||0)*Math.PI/180, u=v(Math.cos(a),Math.sin(a));
+  let R=0, lo=Infinity, hi=-Infinity, any=false;
+  for(const sh of shapes||[]){ const p=sh.pts||sh; if(!p||!p.length) continue;
+    const k=Math.max(1,Math.floor(p.length/24));
+    for(let i=0;i<p.length;i+=k){ const q=p[i];
+      if(q.x<-W*0.05||q.x>W*1.05||q.y<-H*0.05||q.y>H*1.05) continue;   /* the page, not the run-off */
+      any=true; R=Math.max(R,len(sub(q,C))); const t=(q.x-C.x)*u.x+(q.y-C.y)*u.y; lo=Math.min(lo,t); hi=Math.max(hi,t);
+    }
+  }
+  if(!any){ const half=(Math.abs(W*u.x)+Math.abs(H*u.y))/2; return {C,u,R:Math.hypot(W,H)/2,lo:-half,hi:half}; }
+  return {C,u,R:R||1,lo,hi:hi>lo?hi:lo+1};
+}
+/* the gradient itself, in page coordinates; few steps give hard bands */
+function gradDefs(P,shapes){
+  if(!isGradient(st)) return '';
+  const X=gradExtent(shapes);
+  const cols=P.fills.map(c=>strokeOn(c,P.bg)), n=cols.length;
+  let stops='';
+  cols.forEach((c,i)=>{ stops+=`<stop offset="${(i/n).toFixed(4)}" stop-color="${c}"/><stop offset="${((i+1)/n).toFixed(4)}" stop-color="${c}"/>`; });
+  if(st.colourBy==='radial')
+    return `<defs><radialGradient id="cgrad" gradientUnits="userSpaceOnUse" cx="${f(X.C.x)}" cy="${f(X.C.y)}" r="${f(X.R)}">${stops}</radialGradient></defs>`;
+  const A=add(X.C,mul(X.u,X.lo)), B=add(X.C,mul(X.u,X.hi));
+  return `<defs><linearGradient id="cgrad" gradientUnits="userSpaceOnUse" x1="${f(A.x)}" y1="${f(A.y)}" x2="${f(B.x)}" y2="${f(B.y)}">${stops}</linearGradient></defs>`;
+}
+/* a gradient paints lines with one SVG gradient laid across the page, so the
+   colour changes along each curve: concentric or overlapping curves (a rose
+   engine, a spirograph) all share one centre and would otherwise take one
+   colour. `flat` asks for a plain colour per shape instead (for the PDF) */
+function strokeColours(shapes,P,flat){
+  if(isGradient(st)&&!flat) return shapes.map(()=>'url(#cgrad)');
+  if(isGradient(st)){ const pick=colourer(shapes,st.colourBy,P.fills.length); return shapes.map((sh,i)=>strokeOn(P.fills[pick(sh,i)],P.bg)); }
   if(st.palMode!=='custom') return shapes.map(()=>P.ink);
   const pick=colourer(shapes,st.colourBy,P.fills.length);
-  return shapes.map((sh,i)=>strokeSafe(P.fills[pick(sh,i)]));
+  return shapes.map((sh,i)=>strokeOn(P.fills[pick(sh,i)],P.bg));
 }
 
 /* star-centre positions for "Colour by ring", set when faces are built */
@@ -3029,6 +3098,20 @@ function colourer(shapes,mode,n){
     return Math.min(n-1,Math.floor(t/180*n));
   };
   if(mode==='sides') return sh=>sh.pts.length%n;
+  /* gradients measure each tile's centre against the page: from its centre to
+     its corners (radial), or across it at the chosen angle (linear) */
+  if(mode==='radial'){
+    const {C,R}=gradExtent(shapes);
+    /* the outline's average distance, not its centre's: concentric rings
+       share a centre but not a size */
+    const dist=sh=>{const p=sh.pts||[];if(!p.length) return len(sub(sh.c,C));
+      const k=Math.max(1,Math.floor(p.length/48));let d=0,m=0;for(let i=0;i<p.length;i+=k){d+=len(sub(p[i],C));m++}return d/m};
+    return sh=>Math.max(0,Math.min(n-1,Math.floor(dist(sh)/R*n)));
+  }
+  if(mode==='linear'){
+    const {C,u,lo,hi}=gradExtent(shapes);
+    return sh=>{const t=((sh.c.x-C.x)*u.x+(sh.c.y-C.y)*u.y-lo)/(hi-lo);return Math.max(0,Math.min(n-1,Math.floor(t*n)))};
+  }
   if(mode==='position') return sh=>Math.abs(Math.round(sh.c.x/47)+Math.round(sh.c.y/43)*3)%n;
   /* 'type': a tiling may have only two or three tile types, so spread whatever
      classes exist evenly across the ramp rather than always taking the first
@@ -3124,7 +3207,7 @@ const DEF={engine:'pic',tiling:'octasq',mode:'line',
   gBand:false,gBandW:8,gData:'',gCirc:'',gFill:'',gArcs:'',gSplines:'',gSplineTension:0.5,gArcLong:false,gCheck:false,
   units:'mm',artW:297,artH:210,
   eAdd:'',eDel:'',eSig:'',
-  pal:0,palMode:'preset',colourBy:'type',
+  pal:0,palMode:'preset',bgMode:'palette',bgColor:'1a1a24',colourBy:'type',gradAngle:0,gradSteps:12,
   cHue:210,cSpread:120,cSat:55,cLight:48,cContrast:55,cReverse:false};
 let st=Object.assign({},DEF);
 
@@ -3303,6 +3386,8 @@ const COMMON=[
   {k:'width',label:'Line / rib width',min:s=>s.engine==='guil'?0.2:1,max:22,step:s=>s.engine==='guil'?0.1:.5,unit:' px',len:true},
   {k:'frame',label:'Border frame',type:'chk'},
   {k:'palMode',label:'Palette',type:'sel',opts:[['preset','Preset swatches'],['custom','Generated']]},
+  {k:'bgMode',label:'Background',type:'sel',opts:[['palette','From the palette'],['custom','Custom colour'],['none','Transparent (for PNG / SVG)']]},
+  {k:'bgColor',label:'Background colour',type:'color',when:s=>s.bgMode==='custom'},
   {k:'cHue',     label:'Base hue',   min:0,max:360,step:1,unit:'°',when:s=>s.palMode==='custom'},
   {k:'cSpread',  label:'Hue spread', min:0,max:360,step:1,unit:'°',when:s=>s.palMode==='custom'},
   {k:'cSat',     label:'Saturation', min:0,max:100,step:1,unit:'%',when:s=>s.palMode==='custom'},
@@ -3311,7 +3396,10 @@ const COMMON=[
   {k:'cReverse', label:'Reverse ramp',type:'chk',when:s=>s.palMode==='custom'},
   {k:'colourBy', label:'Colour by',type:'sel',opts:[
     ['type','Tile type / Depth tier'],['ring','Rings around stars'],['area','Tile area'],['angle','Orientation'],
-    ['sides','Side count'],['position','Position']]}
+    ['sides','Side count'],['position','Position'],
+    ['radial','Radial gradient (centre → edge)'],['linear','Linear gradient (across the page)']]},
+  {k:'gradAngle', label:'Gradient direction',min:0,max:360,step:1,unit:'°',when:s=>s.colourBy==='linear'},
+  {k:'gradSteps', label:'Gradient steps',min:2,max:32,step:1,when:isGradient}
 ];
 
 /* ============================================================ build the scene */
@@ -5643,7 +5731,7 @@ function render(){
   EL.snap=null;
   const E=editContext(), erasedSegs=[];
 
-  let s=`<rect width="${W}" height="${H}" fill="${st.mode==='jali'?P.open:(st.mode==='mosaic'?P.grout:P.bg)}"/>`;
+  let s=gradDefs(P,shapes)+`<rect width="${W}" height="${H}" fill="${st.bgMode==='none'?'none':st.mode==='jali'?P.open:(st.mode==='mosaic'?P.grout:P.bg)}"/>`;
 
   if(st.mode==='construct'){
     s+=`<g fill="none" stroke="${P.ink}" stroke-opacity=".38" stroke-width="1.4" stroke-dasharray="6 5">`;
@@ -5815,7 +5903,7 @@ function render(){
   }
   /* the pattern runs on past the page; fade that part so the page reads as
      what gets exported (removed from every export) */
-  s+=`<path id="bleed" d="M${-W*4} ${-H*4}H${W*5}V${H*5}H${-W*4}Z M0 0V${f(H)}H${f(W)}V0Z" fill="${P.bg}" fill-opacity=".78" fill-rule="evenodd" pointer-events="none"/>`;
+  s+=`<path id="bleed" d="M${-W*4} ${-H*4}H${W*5}V${H*5}H${-W*4}Z M0 0V${f(H)}H${f(W)}V0Z" fill="${st.bgMode==='none'?'var(--bg)':P.bg}" fill-opacity=".78" fill-rule="evenodd" pointer-events="none"/>`;
   s+=editOverlaySvg(E,P);
   document.getElementById('svg').innerHTML=s;
   if(EL.on) editPaintOverlay();
@@ -6037,7 +6125,10 @@ const HINTS={
   glTile:'Repeats the design across the whole page.',
   gType:'Square grid or triangle grid to draw on.',
   gSym:'Copies every line you draw by mirrors and turns.',
-  colourBy:'How colours are given out to the tiles.'
+  bgMode:'What shows behind the pattern: the colour from the palette, one you pick, or nothing at all (a transparent PNG or SVG).',
+  colourBy:'How colours are given out to the tiles. The gradients shade them by where they sit on the page.',
+  gradAngle:'Which way the linear gradient runs: 0° left to right, 90° top to bottom.',
+  gradSteps:'How many colours the palette is blended into. Few gives bold bands, many gives a smooth fade.'
 };
 function renderCtrlRow(c){
   let h = '';
@@ -6050,6 +6141,10 @@ function renderCtrlRow(c){
     h+=`<div class="row"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><div class="rlab"><span>${cv(c.label)}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</span></div>
       <select data-k="${c.k}">${cv(c.opts).map(([val,lab])=>
         `<option value="${val}"${st[c.k]===val?' selected':''}>${lab}</option>`).join('')}</select></div>`;
+  }else if(c.type==='color'){
+    const val='#'+String(st[c.k]||'000000').replace('#','');
+    h+=`<div class="row"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><div class="rlab"><span>${cv(c.label)}</span>
+      <span class="val"><input type="color" data-k="${c.k}" value="${val}" aria-label="${cv(c.label)}" style="width:44px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer"></span></div></div>`;
   }else if(c.type==='chk'){
     h+=`<label class="chk"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><input type="checkbox" data-k="${c.k}" ${st[c.k]?'checked':''}> ${cv(c.label)}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</label>`;
   }else{
@@ -6363,7 +6458,7 @@ function buildParams(){
     }
     h += `</div>`;
 
-    const geoRows = rows.filter(c => c.k !== 'width' && c.k !== 'frame' && c.k !== 'palMode' && c.k !== 'cHue' && c.k !== 'cSpread' && c.k !== 'cSat' && c.k !== 'cLight' && c.k !== 'cContrast' && c.k !== 'cReverse' && c.k !== 'colourBy');
+    const geoRows = rows.filter(c => c.k !== 'width' && c.k !== 'frame' && c.k !== 'palMode' && c.k !== 'cHue' && c.k !== 'cSpread' && c.k !== 'cSat' && c.k !== 'cLight' && c.k !== 'cContrast' && c.k !== 'cReverse' && c.k !== 'colourBy' && c.k !== 'gradAngle' && c.k !== 'gradSteps' && c.k !== 'bgMode' && c.k !== 'bgColor');
     for(const c of geoRows) h += renderCtrlRow(c);
     h += `</div>`;
     h += `<div class="card reading-card"><b>Construction Insight</b><span id="read"></span></div>`;
@@ -6378,7 +6473,7 @@ function buildParams(){
 
     h += `<div class="insp-sec">
       <div class="insp-hdr">Palette &amp; Color Ramp</div>`;
-    const colRows = rows.filter(c => c.k === 'palMode' || c.k === 'cHue' || c.k === 'cSpread' || c.k === 'cSat' || c.k === 'cLight' || c.k === 'cContrast' || c.k === 'cReverse' || c.k === 'colourBy');
+    const colRows = rows.filter(c => c.k === 'palMode' || c.k === 'cHue' || c.k === 'cSpread' || c.k === 'cSat' || c.k === 'cLight' || c.k === 'cContrast' || c.k === 'cReverse' || c.k === 'colourBy' || c.k === 'gradAngle' || c.k === 'gradSteps' || c.k === 'bgMode' || c.k === 'bgColor');
     for(const c of colRows) h += renderCtrlRow(c);
     h += `<div id="swWrap" style="margin-top:8px"><div class="sw" id="sw"></div></div>`;
     h += `</div>`;
@@ -6435,7 +6530,7 @@ function buildParams(){
   const bre = $('btnResetEngine');
   if(bre) bre.onclick = () => {
     const keep = { pal: st.pal, palMode: st.palMode, cHue: st.cHue, cSpread: st.cSpread, cSat: st.cSat, cLight: st.cLight,
-      cContrast: st.cContrast, cReverse: st.cReverse, colourBy: st.colourBy, units: st.units, artW: st.artW, artH: st.artH, mode: st.mode };
+      cContrast: st.cContrast, cReverse: st.cReverse, colourBy: st.colourBy, gradAngle: st.gradAngle, gradSteps: st.gradSteps, units: st.units, artW: st.artW, artH: st.artH, mode: st.mode };
     st = Object.assign({}, DEF, (ENGINES.find(x => x.id === st.engine) || {}).def, { engine: st.engine }, keep);
     st.eAdd = ''; st.eDel = ''; st.eSig = '';
     if(EL.on) setEditMode(false);
@@ -6502,6 +6597,10 @@ function buildParams(){
     st[b.dataset.seg]=b.dataset.v; GP.start=null; GP.mid=null; buildParams(); render(); sync();
   });
   $('params').querySelectorAll('button[data-act]').forEach(b=>b.onclick=()=>{const f=GACT[b.dataset.act];if(f)f()});
+  /* colours are kept without the '#', which would end the link's hash */
+  $('params').querySelectorAll('input[type=color][data-k]').forEach(i=>{
+    i.oninput=()=>{ st[i.dataset.k]=i.value.replace('#',''); render(); sync(); };
+  });
   $('params').querySelectorAll('select[data-k]').forEach(i=>{
     i.onchange=()=>{st[i.dataset.k]=i.value;
       if(i.dataset.k==='gType'){st.gSym='none';st.gW=Math.min(st.gW,8)}
@@ -6773,7 +6872,9 @@ function exportPDF(){
   const cells=jali&&convexCells(st);
   let s=`${sc.toFixed(8)} 0 0 ${sc.toFixed(8)} 0 0 cm\n`;
   /* the ground the canvas shows: a solid panel, open ground, grout or paper */
-  s+=`${hex(jali?(cells?P.mat:P.open):mosaic?P.grout:P.bg)} rg 0 0 ${W.toFixed(2)} ${H.toFixed(2)} re f\n1 J 1 j\n`;
+  /* a transparent background leaves the page unpainted (a cut panel keeps its material) */
+  if(st.bgMode!=='none'||cells) s+=`${hex(jali?(cells?P.mat:P.open):mosaic?P.grout:P.bg)} rg 0 0 ${W.toFixed(2)} ${H.toFixed(2)} re f\n`;
+  s+='1 J 1 j\n';
   if(mosaic||cells){
     /* filled pieces or cut openings, in the colours the canvas shows */
     const nf=P.fills.length, pick=colourer(last.shapes,st.colourBy,nf);
@@ -6791,7 +6892,7 @@ function exportPDF(){
   }else{
     /* lines: outlines with erased edges left out, plus the drawn lines; in a
        panel of ribs (Solid/void) they are the ribs */
-    const spdf=strokeColours(last.shapes,P);
+    const spdf=strokeColours(last.shapes,P,true);
     s+=`${(jali?w*2.2:w).toFixed(2)} w\n`;
     for(const pts of exportShapes(true)){
       if(pts.length<2) continue;
