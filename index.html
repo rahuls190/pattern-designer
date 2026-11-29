@@ -1102,6 +1102,10 @@ code{
 
 .insp-pick,#btnStageFrame{display:none}
 
+i.hint{display:inline-grid;place-items:center;width:14px;height:14px;margin-left:4px;border-radius:50%;
+  border:1px solid var(--line);font:700 9px/1 'Plus Jakarta Sans',sans-serif;font-style:normal;color:var(--mute);cursor:help;vertical-align:1px}
+.seg button:disabled{opacity:.35;cursor:default}
+
 /* Responsive rules */
 @media(max-width:1024px){
   header.studio-header{padding:0 12px;gap:10px}
@@ -1419,6 +1423,10 @@ details.adv>summary::-webkit-details-marker{display:none}
       <button class="btn btn-sm pri" id="btnAddPatternToDraw" style="display:none;align-items:center;gap:5px" title="Add Polygons in Contact or other geometric patterns to the canvas to edit"><span><i class=ic data-i=plus></i></span> Add Pattern…</button>
       <button class="btn btn-sm" id="btnSmartSnap" style="display:none;align-items:center;gap:5px" title="Smart Snap: automatically align drawing points to the nearest structural intersection point within the detected grid"><span><i class=ic data-i=magnet></i></span> Smart Snap</button>
       <span class="spacer"></span>
+      <div class="seg">
+        <button id="dUndo" title="Undo the last change (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+        <button id="dRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
+      </div>
       <div class="seg">
         <button id="zo" title="Zoom out (−)">−</button>
         <button id="reset" title="Fit canvas view (0 or F)">Fit</button>
@@ -5793,6 +5801,9 @@ function render(){
     const inset=Math.max(10,w*2);
     s+=`<rect x="${inset}" y="${inset}" width="${W-2*inset}" height="${H-2*inset}" fill="none" stroke="${st.mode==='jali'?P.mat:P.acc}" stroke-width="${Math.max(6,w*2)}"/>`;
   }
+  /* the pattern runs on past the page; fade that part so the page reads as
+     what gets exported (removed from every export) */
+  s+=`<path id="bleed" d="M${-W*4} ${-H*4}H${W*5}V${H*5}H${-W*4}Z M0 0V${f(H)}H${f(W)}V0Z" fill="${P.bg}" fill-opacity=".78" fill-rule="evenodd" pointer-events="none"/>`;
   s+=editOverlaySvg(E,P);
   document.getElementById('svg').innerHTML=s;
   if(EL.on) editPaintOverlay();
@@ -5893,7 +5904,7 @@ function thumbMarkup(key){
     clampAll();
     let inner;
     if(st.engine==='gridp'){ inner=renderGrid(true); }
-    else { render(); inner=document.getElementById('svg').innerHTML; }
+    else { render(); inner=document.getElementById('svg').innerHTML.replace(/<path id="bleed"[^>]*><\/path>|<path id="bleed"[^>]*\/>/,''); }
     const x=W*0.14, y=H*0.14, w=W*0.72, h=H*0.72;
     html='<svg viewBox="'+x+' '+y+' '+w+' '+h+'" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">'+inner+'</svg>';
   }catch(err){ html=''; }
@@ -5969,6 +5980,53 @@ function buildGridLib(){
 }
 let paramTab = 'geo'; // 'geo' | 'color' | 'art'
 
+/* what each control does, in plain words: shown when hovering its label */
+const HINTS={
+  angle:'How sharp the star points are. Low angles give fat, flower-like shapes; high angles give long, thin points.',
+  scale:'How big the pattern is: the length of one edge (or the radius) on the page.',
+  rotation:'Turns the whole pattern.',
+  round:'Rounds off every corner, from crisp points to soft blobs.',
+  width:'Thickness of the lines, or of the ribs left between openings when cut out.',
+  frame:'Draws a border around the edge of the page.',
+  dual:'Swaps every tile for a point and every corner for a tile: the tiling\'s mirror image (its Laves dual).',
+  tiling:'The grid of polygons the stars are built on.',
+  tessType:'Which arrangement of regular polygons covers the page.',
+  tessFam:'Regular: a repeating tiling. Fractal: shapes split into smaller copies of themselves.',
+  tessEdge:'Changes each tile edge: straight, pointed darts, curved petals or zig-zags.',
+  tessKerf:'Leaves a gap between tiles, like the cut width of a laser or saw.',
+  tessDual:'Overlays the dual grid: tile centres joined across every shared edge.',
+  subFam:'The rule that splits each shape into smaller ones.',
+  subDepth:'How many times the splitting repeats. Each step multiplies the detail.',
+  subScale:'How large each smaller copy is compared to its parent.',
+  subTwist:'Turns each new level a little, for a spiral look.',
+  subRule:'Which shapes split into smaller copies of themselves.',
+  mN:'How many families of parallel lines are crossed. 5 gives Penrose tilings, 8 gives eight-fold patterns.',
+  mOffset:'Slides the line families. Whole numbers give a perfectly symmetric centre.',
+  mDisorder:'Jitters the lines for a hand-made, irregular look.',
+  mMotif:'Draws an Islamic star inside every tile instead of the bare tiles.',
+  seed:'A different number gives a different random arrangement.',
+  vlayout:'Where the seed points go: a repeating grid, a radial mandala or a random scatter.',
+  vrepeat:'How many times the pattern repeats across the page.',
+  vcount:'How many cells there are.',
+  vjitter:'How far each seed wanders from its grid position.',
+  vrelax:'Evens out cell sizes. More passes give rounder, more even cells.',
+  vsym:'How many-fold the mandala is.',
+  phiForm:'Rectangle: whirling squares and the golden spiral. Sunflower: seeds turned by the golden angle. Pentagram: stars inside stars.',
+  phiSeeds:'How many seeds the sunflower has.',
+  phiAngle:'Turn from one seed to the next. 137.5° (the golden angle) packs them evenly; anything else makes straight arms.',
+  phiGrad:'Seeds grow from centre to rim (positive) or shrink (negative).',
+  phiCells:'Gives every seed the area nearest to it, so the cells fill the disc.',
+  glForm:'Spirograph: a wheel rolling round a ring. Rose engine: wavy rings. Wave bands: rows of waves for borders.',
+  glR:'Teeth on the fixed ring. Ring ÷ common factor = number of petals.',
+  glr:'Teeth on the rolling wheel. Smaller wheels make more loops.',
+  glD:'How far the pen sits from the wheel\'s centre. Over 100% the pen is outside the wheel and draws loops.',
+  glCopies:'Draws the curve again and again, each copy turned a little: the shimmering banknote look.',
+  glSpread:'How far the copies turn in total, as a share of one petal.',
+  glTile:'Repeats the design across the whole page.',
+  gType:'Square grid or triangle grid to draw on.',
+  gSym:'Copies every line you draw by mirrors and turns.',
+  colourBy:'How colours are given out to the tiles.'
+};
 function renderCtrlRow(c){
   let h = '';
   if(c.type==='seg'){
@@ -5977,17 +6035,17 @@ function renderCtrlRow(c){
   }else if(c.type==='acts'){
     h+=`<div class="row" style="display:flex;gap:6px">`+c.acts.map(([id,lab])=>`<button class="btn" data-act="${id}" style="flex:1">${lab}</button>`).join('')+`</div>`;
   }else if(c.type==='sel'){
-    h+=`<div class="row"><div class="rlab"><span>${cv(c.label)}</span></div>
+    h+=`<div class="row"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><div class="rlab"><span>${cv(c.label)}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</span></div>
       <select data-k="${c.k}">${cv(c.opts).map(([val,lab])=>
         `<option value="${val}"${st[c.k]===val?' selected':''}>${lab}</option>`).join('')}</select></div>`;
   }else if(c.type==='chk'){
-    h+=`<label class="chk"><input type="checkbox" data-k="${c.k}" ${st[c.k]?'checked':''}> ${cv(c.label)}</label>`;
+    h+=`<label class="chk"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><input type="checkbox" data-k="${c.k}" ${st[c.k]?'checked':''}> ${cv(c.label)}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</label>`;
   }else{
     const mn=cv(c.min), mx=cv(c.max), lbl=cv(c.label);
     const K=Kpx();
     const lo=c.pct?0:(c.len?+(mn/K).toPrecision(3):mn), hi=c.pct?100:(c.len?+(mx*8/K).toPrecision(3):mx), sp=c.pct?1:(c.len?'any':cv(c.step));
     const unit=c.pct?'%':(c.len?st.units:(c.unit||'').trim());
-    h+=`<div class="row"><div class="rlab"><span>${lbl}</span>
+    h+=`<div class="row"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><div class="rlab"><span>${lbl}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</span>
       <span class="val"><input type="number" class="num" data-k="${c.k}" min="${lo}" max="${hi}" step="${sp}"
         aria-label="${lbl}">${unit?`<u>${unit}</u>`:''}</span></div>
     <input type="range" data-k="${c.k}" min="${mn}" max="${mx}" step="${cv(c.step)}" value="${st[c.k]}"></div>`;
@@ -6258,6 +6316,7 @@ function buildParams(){
     h += `<div class="insp-sec">${pickRow()}<div class="insp-desk">
       <div class="insp-hdr">
         <span>${eng.name}</span>
+        <button class="btn btn-sm" id="btnResetEngine" type="button" title="Put this pattern's settings back to their defaults (colours and page size stay). Undo brings them back." style="font-size:10.5px;padding:2px 7px;margin-left:auto;margin-right:6px">↺ Reset</button>
         <button class="btn btn-sm" id="btnChangeEngine" type="button" style="font-size:10.5px;padding:2px 7px">Engines &amp; Tilings ▾</button>
       </div>
       <div style="font-size:11.5px;color:var(--mute);margin-bottom:10px">${eng.sub}</div>`;
@@ -6360,6 +6419,16 @@ function buildParams(){
   const pkS = $('pickSend'); if(pkS) pkS.onclick = () => openAddPatternModal('current');
   const pkA = $('pickAdd'); if(pkA) pkA.onclick = () => openAddPatternModal('pic');
 
+  const bre = $('btnResetEngine');
+  if(bre) bre.onclick = () => {
+    const keep = { pal: st.pal, palMode: st.palMode, cHue: st.cHue, cSpread: st.cSpread, cSat: st.cSat, cLight: st.cLight,
+      cContrast: st.cContrast, cReverse: st.cReverse, colourBy: st.colourBy, units: st.units, artW: st.artW, artH: st.artH, mode: st.mode };
+    st = Object.assign({}, DEF, (ENGINES.find(x => x.id === st.engine) || {}).def, { engine: st.engine }, keep);
+    st.eAdd = ''; st.eDel = ''; st.eSig = '';
+    if(EL.on) setEditMode(false);
+    clampAll(); buildLists(); buildParams(); render(); sync();
+    showToast('Settings reset. Press Ctrl+Z to undo.', 'info');
+  };
   const bce = $('btnChangeEngine');
   if(bce) bce.onclick = () => {
     $('p-designer').classList.remove('drawer-collapsed');
@@ -6496,6 +6565,49 @@ function sync(){
   const q=Object.entries(st).filter(([k,v])=>DEF[k]!==v)
     .map(([k,v])=>k+'='+(typeof v==='boolean'?(v?1:0):v)).join('&');
   history.replaceState(null,'',q?'#'+q:location.pathname+location.search);
+  designRecord();
+}
+
+/* undo / redo for the whole design. Every change already passes through
+   sync(), so a snapshot is taken there — once the change settles, so dragging a
+   slider is one step, not a hundred */
+const DH={past:[],future:[],last:null,timer:0,restoring:false};
+function designRecord(){
+  if(DH.restoring) return;
+  clearTimeout(DH.timer);
+  DH.timer=setTimeout(()=>{
+    const now=JSON.stringify(st);
+    if(DH.last===null){ DH.last=now; return; }
+    if(now===DH.last) return;
+    DH.past.push(DH.last); if(DH.past.length>100) DH.past.shift();
+    DH.future=[]; DH.last=now; designButtons();
+  },350);
+}
+function designRestore(json){
+  DH.restoring=true;
+  try{
+    st=Object.assign({},DEF,JSON.parse(json));
+    setDualGridActive(isDualGridActive());
+    if(EL.on) setEditMode(false);
+    GP.start=null; GP.splinePts=null;
+    buildLists(); buildParams(); render(); sync();
+  }finally{ DH.restoring=false; }
+  DH.last=json; designButtons();
+}
+function designUndo(){
+  clearTimeout(DH.timer);
+  const now=JSON.stringify(st);
+  if(DH.last!==null&&now!==DH.last){ DH.past.push(DH.last); DH.last=now; }   /* a change still settling */
+  if(!DH.past.length) return;
+  DH.future.push(now); designRestore(DH.past.pop());
+}
+function designRedo(){
+  if(!DH.future.length) return;
+  DH.past.push(JSON.stringify(st)); designRestore(DH.future.pop());
+}
+function designButtons(){
+  const u=document.getElementById('dUndo'), r=document.getElementById('dRedo');
+  if(u) u.disabled=!DH.past.length; if(r) r.disabled=!DH.future.length;
 }
 function load(){
   if(!location.hash) return;
@@ -6721,6 +6833,7 @@ function exportPNG({ dpi, scale } = {}){
   const inches = st.artW * UNITS[st.units].mm / 25.4, realDpi = W * sc / inches;
   const svg = $('svg').cloneNode(true);
   const ov = svg.querySelector('#ov'); if(ov) ov.remove();
+  const bl = svg.querySelector('#bleed'); if(bl) bl.remove();
   const guides = svg.querySelector('#gp-guides'); if(guides) guides.remove();
   const snapBadge = svg.querySelector('#gp-smart-snap-badge'); if(snapBadge) snapBadge.remove();
   const curP = svg.querySelector('#gp-prev'); if(curP) curP.remove();
@@ -6780,6 +6893,7 @@ function exportSVG(){
   try {
     const svg = $('svg').cloneNode(true);
     const ov = svg.querySelector('#ov'); if(ov) ov.remove();
+    const bl = svg.querySelector('#bleed'); if(bl) bl.remove();
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     /* trim to the artwork: everything sits inside a group clipped to the page */
     const wrap = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -7034,6 +7148,9 @@ if(resetBtn) resetBtn.onclick = fitView;
 
 const ziBtn = $('zi');
 if(ziBtn) ziBtn.onclick = zoomIn;
+
+const dUndoBtn = $('dUndo'); if(dUndoBtn) dUndoBtn.onclick = designUndo;
+const dRedoBtn = $('dRedo'); if(dRedoBtn) dRedoBtn.onclick = designRedo;
 
 const zoBtn = $('zo');
 if(zoBtn) zoBtn.onclick = zoomOut;
@@ -7633,6 +7750,12 @@ window.addEventListener('keydown', e => {
   } else if(e.key === '[' || e.key === ']'){
     e.preventDefault();
     cyclePreset(e.key === ']' ? 1 : -1);
+  } else if((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')){
+    /* the drawing grid and the edit layer keep their own Ctrl+Z */
+    if(st.engine !== 'gridp' && !EL.on){
+      e.preventDefault();
+      if(e.key.toLowerCase() === 'y' || e.shiftKey) designRedo(); else designUndo();
+    }
   } else if(e.key === '?'){
     e.preventDefault();
     toggleShortcutsModal();
