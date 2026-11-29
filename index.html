@@ -2789,7 +2789,8 @@ const PALETTES=[
   {id:'chrome',     name:'Chrome & Platinum',     bg:'#0f1115', ink:'#ffffff', acc:'#38bdf8', mat:'#181b22', open:'#f1f5f9', grout:'#0f172a', fills:['#1e2530','#333d4d','#526075','#7b8ca3','#adbcd1','#f8fafc']},
   {id:'emerald',    name:'Emerald & Gold',        bg:'#04160f', ink:'#fef08a', acc:'#eab308', mat:'#08251b', open:'#ecfdf5', grout:'#03120d', fills:['#063323','#0a4d35','#0f6b4a','#158f64','#22c55e','#86efac']},
   {id:'bronze',     name:'Antique Bronze Patina', bg:'#14100c', ink:'#e5d8c3', acc:'#c89852', mat:'#1c1712', open:'#fbf6ee', grout:'#19130d', fills:['#3d2e1c','#5c4527','#7d603a','#a48151','#c89852','#ebd2a4']},
-  {id:'terracotta', name:'Tuscan Terracotta',     bg:'#1a0f0a', ink:'#fceee7', acc:'#df693d', mat:'#28160f', open:'#fdf5f0', grout:'#fceee7', fills:['#5e2413','#82331b','#ab4626','#cf5e35','#e7835f','#f4b59c']}
+  {id:'terracotta', name:'Tuscan Terracotta',     bg:'#1a0f0a', ink:'#fceee7', acc:'#df693d', mat:'#28160f', open:'#fdf5f0', grout:'#fceee7', fills:['#5e2413','#82331b','#ab4626','#cf5e35','#e7835f','#f4b59c']},
+  {id:'rainbow',    name:'Rainbow spectrum',      bg:'#0b0b12', ink:'#ffffff', acc:'#f472b6', mat:'#15151f', open:'#f8fafc', grout:'#0b0b12', fills:['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#a855f7']}
 ];
 
 /* ============================================================ colour system
@@ -3021,7 +3022,40 @@ function hex2hsl(h){
 /* a stroke must stay visible on the dark ground, so the ramp's darkest steps
    are lifted to a readable lightness for line work (fills keep the full ramp) */
 const strokeSafe=c=>{const [h,s,l]=hex2hsl(c);return l>=62?c:hsl2hex(h,s,62)};
-function strokeColours(shapes,P){
+/* how far the drawing reaches, so a gradient spans the drawing rather than the
+   whole page: a small motif in the middle still gets every colour */
+function gradExtent(shapes){
+  const C=v(W/2,H/2), a=(st.gradAngle||0)*Math.PI/180, u=v(Math.cos(a),Math.sin(a));
+  let R=0, lo=Infinity, hi=-Infinity, any=false;
+  for(const sh of shapes||[]){ const p=sh.pts||sh; if(!p||!p.length) continue;
+    const k=Math.max(1,Math.floor(p.length/24));
+    for(let i=0;i<p.length;i+=k){ const q=p[i];
+      if(q.x<-W*0.05||q.x>W*1.05||q.y<-H*0.05||q.y>H*1.05) continue;   /* the page, not the run-off */
+      any=true; R=Math.max(R,len(sub(q,C))); const t=(q.x-C.x)*u.x+(q.y-C.y)*u.y; lo=Math.min(lo,t); hi=Math.max(hi,t);
+    }
+  }
+  if(!any){ const half=(Math.abs(W*u.x)+Math.abs(H*u.y))/2; return {C,u,R:Math.hypot(W,H)/2,lo:-half,hi:half}; }
+  return {C,u,R:R||1,lo,hi:hi>lo?hi:lo+1};
+}
+/* the gradient itself, in page coordinates; few steps give hard bands */
+function gradDefs(P,shapes){
+  if(!isGradient(st)) return '';
+  const X=gradExtent(shapes);
+  const cols=P.fills.map(strokeSafe), n=cols.length;
+  let stops='';
+  cols.forEach((c,i)=>{ stops+=`<stop offset="${(i/n).toFixed(4)}" stop-color="${c}"/><stop offset="${((i+1)/n).toFixed(4)}" stop-color="${c}"/>`; });
+  if(st.colourBy==='radial')
+    return `<defs><radialGradient id="cgrad" gradientUnits="userSpaceOnUse" cx="${f(X.C.x)}" cy="${f(X.C.y)}" r="${f(X.R)}">${stops}</radialGradient></defs>`;
+  const A=add(X.C,mul(X.u,X.lo)), B=add(X.C,mul(X.u,X.hi));
+  return `<defs><linearGradient id="cgrad" gradientUnits="userSpaceOnUse" x1="${f(A.x)}" y1="${f(A.y)}" x2="${f(B.x)}" y2="${f(B.y)}">${stops}</linearGradient></defs>`;
+}
+/* a gradient paints lines with one SVG gradient laid across the page, so the
+   colour changes along each curve: concentric or overlapping curves (a rose
+   engine, a spirograph) all share one centre and would otherwise take one
+   colour. `flat` asks for a plain colour per shape instead (for the PDF) */
+function strokeColours(shapes,P,flat){
+  if(isGradient(st)&&!flat) return shapes.map(()=>'url(#cgrad)');
+  if(isGradient(st)){ const pick=colourer(shapes,st.colourBy,P.fills.length); return shapes.map((sh,i)=>strokeSafe(P.fills[pick(sh,i)])); }
   if(st.palMode!=='custom') return shapes.map(()=>P.ink);
   const pick=colourer(shapes,st.colourBy,P.fills.length);
   return shapes.map((sh,i)=>strokeSafe(P.fills[pick(sh,i)]));
@@ -3051,13 +3085,16 @@ function colourer(shapes,mode,n){
   /* gradients measure each tile's centre against the page: from its centre to
      its corners (radial), or across it at the chosen angle (linear) */
   if(mode==='radial'){
-    const C=v(W/2,H/2), R=Math.hypot(W,H)/2;
-    return sh=>Math.max(0,Math.min(n-1,Math.floor(len(sub(sh.c,C))/R*n)));
+    const {C,R}=gradExtent(shapes);
+    /* the outline's average distance, not its centre's: concentric rings
+       share a centre but not a size */
+    const dist=sh=>{const p=sh.pts||[];if(!p.length) return len(sub(sh.c,C));
+      const k=Math.max(1,Math.floor(p.length/48));let d=0,m=0;for(let i=0;i<p.length;i+=k){d+=len(sub(p[i],C));m++}return d/m};
+    return sh=>Math.max(0,Math.min(n-1,Math.floor(dist(sh)/R*n)));
   }
   if(mode==='linear'){
-    const a=(st.gradAngle||0)*Math.PI/180, u=v(Math.cos(a),Math.sin(a)), C=v(W/2,H/2);
-    const span=Math.abs(W*u.x)+Math.abs(H*u.y)||1;
-    return sh=>{const t=((sh.c.x-C.x)*u.x+(sh.c.y-C.y)*u.y)/span+0.5;return Math.max(0,Math.min(n-1,Math.floor(t*n)))};
+    const {C,u,lo,hi}=gradExtent(shapes);
+    return sh=>{const t=((sh.c.x-C.x)*u.x+(sh.c.y-C.y)*u.y-lo)/(hi-lo);return Math.max(0,Math.min(n-1,Math.floor(t*n)))};
   }
   if(mode==='position') return sh=>Math.abs(Math.round(sh.c.x/47)+Math.round(sh.c.y/43)*3)%n;
   /* 'type': a tiling may have only two or three tile types, so spread whatever
@@ -5676,7 +5713,7 @@ function render(){
   EL.snap=null;
   const E=editContext(), erasedSegs=[];
 
-  let s=`<rect width="${W}" height="${H}" fill="${st.mode==='jali'?P.open:(st.mode==='mosaic'?P.grout:P.bg)}"/>`;
+  let s=gradDefs(P,shapes)+`<rect width="${W}" height="${H}" fill="${st.mode==='jali'?P.open:(st.mode==='mosaic'?P.grout:P.bg)}"/>`;
 
   if(st.mode==='construct'){
     s+=`<g fill="none" stroke="${P.ink}" stroke-opacity=".38" stroke-width="1.4" stroke-dasharray="6 5">`;
@@ -6826,7 +6863,7 @@ function exportPDF(){
   }else{
     /* lines: outlines with erased edges left out, plus the drawn lines; in a
        panel of ribs (Solid/void) they are the ribs */
-    const spdf=strokeColours(last.shapes,P);
+    const spdf=strokeColours(last.shapes,P,true);
     s+=`${(jali?w*2.2:w).toFixed(2)} w\n`;
     for(const pts of exportShapes(true)){
       if(pts.length<2) continue;
