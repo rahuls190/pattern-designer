@@ -3007,7 +3007,7 @@ const ENGINES=[
   {id:'multi',name:'Quasiperiodic multigrid', sub:'de Bruijn · Penrose', tag:'doc', tagText:'documented', def:{mN:5,mOffset:0.2,scale:40,width:3,round:0,mMotif:false},
    src:'N. G. de Bruijn, <i>Algebraic theory of Penrose\'s non-periodic tilings</i> (1981) [26]; method implemented from the mathematics. Prompted by Bhatia &amp; Reich, <i>Pattern Collider</i> [27]. Relates to the decagonal geometry discussed by Lu &amp; Steinhardt [4] — but this is a mathematical construction, <b>not</b> a claim about historical method.'},
   {id:'phi', name:'Golden ratio', sub:'φ rectangle · sunflower · pentagram', tag:'doc', tagText:'documented',
-   def:{phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,
+   def:{phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,phiGrad:40,
         scale:320,width:1.5,round:0,rotation:0,mode:'line',pal:'ivory',frame:false},
    src:'Euclid, <i>Elements</i> VI (c. 300 BC): "extreme and mean ratio". The golden rectangle and its spiral of quarter circles; H. Vogel, <i>A better way to construct the sunflower head</i>, Mathematical Biosciences (1979): seed n at n × 137.5°, radius ∝ √n; the pentagon, whose diagonal is φ times its side.'},
   {id:'guil', name:'Guilloché', sub:'Spirograph · rose engine', tag:'doc', tagText:'documented',
@@ -3068,7 +3068,7 @@ const DEF={engine:'pic',tiling:'octasq',mode:'line',
   tessKochBase:'hex',
   subFam:'sierpinski',subDepth:3,subScale:0.5,subTwist:0,subMask:'all',subSegments:6,subMirror:true,
   mN:5,mOffset:0.2,mDisorder:0,mMotif:false,
-  phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,
+  phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,phiGrad:40,
   glForm:'hypo',glR:100,glr:30,glD:80,glCopies:1,glSpread:100,glShrink:0,glLobes:12,glAmp:12,glRings:24,glPhase:30,glTile:false,
   subRule:'penrose',subDepth:4,
   vlayout:'hex',vrepeat:3,vjitter:55,vcount:24,vsym:8,vmirror:true,vrelax:2,seed:7,
@@ -3212,6 +3212,7 @@ const CTRL={
   {k:'phiSeeds',label:'Seeds',           min:20,max:1500,step:1,when:s=>s.phiForm==='sun'},
   {k:'phiAngle',label:'Turn between seeds',min:130,max:145,step:0.01,unit:'°',when:s=>s.phiForm==='sun'},
   {k:'phiCells',label:'Draw as cells (Voronoi)',type:'chk',when:s=>s.phiForm==='sun'},
+  {k:'phiGrad', label:'Size gradient (centre → rim)',min:-100,max:100,step:1,unit:'%',when:s=>s.phiForm==='sun'},
   {k:'phiDot',  label:'Seed size',       min:10,max:100,step:1,unit:'%',when:s=>s.phiForm==='sun'&&!s.phiCells},
   {k:'scale',   label:'Size',            min:60,max:600,step:1,unit:' px',len:true},
   {k:'rotation',label:'Rotation',        min:0,max:90,step:1,unit:'°'}
@@ -3666,15 +3667,20 @@ function golden(s,W,H){
   if(s.phiForm==='sun'){
     const N=Math.round(s.phiSeeds), Rmax=s.scale, c=Rmax/Math.sqrt(N), ang=s.phiAngle*Math.PI/180, sites=[];
     for(let n=1;n<=N;n++){const r=c*Math.sqrt(n), a=n*ang+rot0; sites.push(v(C.x+r*Math.cos(a),C.y+r*Math.sin(a)))}
+    /* size gradient: +100% grows from a speck at the centre to full size at the
+       rim, -100% the other way round, 0 keeps every seed the same */
+    const g=Math.max(-0.95,Math.min(0.95,(s.phiGrad||0)/100));
+    const sizeAt=i=>{const t=Math.sqrt((i+1)/N);return g>=0?(1-g)+g*t:1+g*t};
     if(s.phiCells){
       /* cells, clipped to a disc just outside the last seed so the edge is round */
       const cells=nearVoronoi(sites,W,H,c*3.2), disc=regular(96,C.x,C.y,Rmax+c*0.9,0);
       cells.forEach((cl,i)=>{ if(cl.length<3) return;
         let q=cl; for(let k=0;k<disc.length&&q.length>=3;k++){const a=disc[k],bb=disc[(k+1)%disc.length],nm=norm(v(-(bb.y-a.y),bb.x-a.x));q=clipPlane(q,nm,nm.x*a.x+nm.y*a.y)}
+        if(g) q=q.map(pt=>add(sites[i],mul(sub(pt,sites[i]),sizeAt(i))));   /* shrink toward the seed */
         if(q.length>=3) shapes.push({pts:q,c:sites[i],n:q.length,cls:i%13});
       });
     }else{
-      sites.forEach((p,i)=>shapes.push({pts:regular(10,p.x,p.y,c*s.phiDot/100*0.5*(0.6+0.4*Math.sqrt((i+1)/N)),0),c:p,n:10,cls:i%13}));
+      sites.forEach((p,i)=>shapes.push({pts:regular(16,p.x,p.y,c*s.phiDot/100*0.5*sizeAt(i),0),c:p,n:16,cls:i%13}));
     }
     if(s.mode==='construct'){
       /* the spiral arms (parastichies): seed n to n+F for two Fibonacci numbers */
@@ -6872,6 +6878,7 @@ function doRandomise(){
     st.phiAngle = R() < 0.6 ? 137.5 : +(132 + R()*12).toFixed(2);
     st.phiCells = R() < 0.6;
     st.phiDot = 40 + Math.floor(R()*60);
+    st.phiGrad = Math.floor(R()*200) - 100;
     clampAll();
     buildLists(); buildParams(); render(); sync();
     showToast('Generated random variations', 'info');
