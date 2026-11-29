@@ -1102,6 +1102,10 @@ code{
 
 .insp-pick,#btnStageFrame{display:none}
 
+i.hint{display:inline-grid;place-items:center;width:14px;height:14px;margin-left:4px;border-radius:50%;
+  border:1px solid var(--line);font:700 9px/1 'Plus Jakarta Sans',sans-serif;font-style:normal;color:var(--mute);cursor:help;vertical-align:1px}
+.seg button:disabled{opacity:.35;cursor:default}
+
 /* Responsive rules */
 @media(max-width:1024px){
   header.studio-header{padding:0 12px;gap:10px}
@@ -1177,7 +1181,18 @@ nav.studio-nav a.on{background:transparent;box-shadow:inset 0 -2px 0 var(--accen
 .seg button{border:0;border-radius:7px;padding:5px 12px;font-weight:700;font-size:12.5px}
 .seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow-sm)}
 .seg button:hover:not(.on){background:transparent;color:var(--ink)}
-.stage-bar{padding:10px 16px;gap:10px}
+.stage-bar{padding:10px 16px;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+/* while editing, the edit tools join the bar: let it take a second row */
+.stage-bar.editing{flex-wrap:wrap;overflow-x:visible}
+/* each part keeps its own column, so hiding a side panel can't slide the
+   canvas into the panel's empty column */
+main>aside.l{grid-column:1} main>.stage{grid-column:2} main>aside.r{grid-column:3}
+.stage-bar>*{flex:none}
+/* the toolbar stays on one row: as the canvas column narrows, the less-used
+   buttons drop their words (their tooltips stay), then the view icons go */
+.stage{container-type:inline-size;container-name:stage}
+@container stage (max-width:1040px){ .stage-bar .bl{display:none} .stage-bar{gap:5px;padding:8px 10px} }
+@container stage (max-width:760px){ #modes .mi{display:none} #modes button{padding:5px 9px} }
 .canvas-artboard-wrap{background:radial-gradient(circle,color-mix(in srgb,var(--ink) 16%,transparent) 1px,transparent 1.4px) 0 0/22px 22px,var(--bg);padding:24px}
 .canvas{background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible}
 .stage-footer{background:var(--panel)}
@@ -1401,12 +1416,12 @@ details.adv>summary::-webkit-details-marker{display:none}
       <button class="btn btn-sm" id="howtoClose" type="button">Got it</button>
     </div>
     <div class="stage-bar">
-      <button class="btn btn-sm" id="btnToggleDrawer" title="Show or hide the pattern list">
-        <span><i class=ic data-i=menu></i></span> Patterns
+      <button class="btn btn-sm" id="btnToggleDrawer" title="Show or hide the pattern list" aria-label="Patterns">
+        <span><i class=ic data-i=menu></i></span><span class="bl"> Patterns</span>
       </button>
       <div class="bar-sep"></div>
       <div class="seg" id="modes"></div>
-      <button class="btn btn-sm" id="btnStageDualGrid" style="display:inline-flex;align-items:center;gap:5px" title="Toggle Dual (Laves) Grid Lattice Overlay"><span>⬡</span> Dual Grid</button>
+      <button class="btn btn-sm" id="btnStageDualGrid" style="display:inline-flex;align-items:center;gap:5px" title="Dual grid: join tile centres across every shared edge" aria-label="Dual grid"><span>⬡</span><span class="bl"> Dual Grid</span></button>
       <button class="btn btn-sm pri" id="btnEditInDraw" style="display:none;align-items:center;gap:5px" title="Edit the pattern directly: draw and erase lines on it. Every edit repeats across the whole pattern."><span><i class=ic data-i=pencil></i></span> Edit</button>
       <div class="seg" id="editBar" style="display:none">
         <button id="eToolLine" class="on" title="Draw a line: click a start point, then an end point. Keeps going from the last point; Esc or right-click stops.">Line</button>
@@ -1420,12 +1435,16 @@ details.adv>summary::-webkit-details-marker{display:none}
       <button class="btn btn-sm" id="btnSmartSnap" style="display:none;align-items:center;gap:5px" title="Smart Snap: automatically align drawing points to the nearest structural intersection point within the detected grid"><span><i class=ic data-i=magnet></i></span> Smart Snap</button>
       <span class="spacer"></span>
       <div class="seg">
+        <button id="dUndo" title="Undo the last change (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+        <button id="dRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
+      </div>
+      <div class="seg">
         <button id="zo" title="Zoom out (−)">−</button>
         <button id="reset" title="Fit canvas view (0 or F)">Fit</button>
         <button id="zi" title="Zoom in (+)">+</button>
       </div>
-      <button class="btn btn-sm" id="btnStageFullscreen" title="Maximize canvas / full window (F11)"><span><i class=ic data-i=expand></i></span> Fullscreen</button>
-      <button class="btn btn-sm" id="btnToggleInspector" title="Show or hide the settings panel"><span><i class=ic data-i=sliders></i></span> Settings</button>
+      <button class="btn btn-sm" id="btnStageFullscreen" title="Fill the window with the canvas (Esc to leave)" aria-label="Fullscreen"><span><i class=ic data-i=expand></i></span><span class="bl"> Fullscreen</span></button>
+      <button class="btn btn-sm" id="btnToggleInspector" title="Show or hide the settings panel" aria-label="Settings"><span><i class=ic data-i=sliders></i></span><span class="bl"> Settings</span></button>
       <button class="btn btn-sm" id="stageRnd" style="display:none" title="Randomise pattern (R)"><i class=ic data-i=dice></i></button>
     </div>
     <div class="canvas-artboard-wrap">
@@ -1673,14 +1692,125 @@ const TILINGS={
       t1:v(1,0),t2:v(.5,1+h)}}},
   trunchex:{label:'Truncated hexagonal',g:'Truncated',vf:'3.12.12',build(){
     const d=regular(12,0,0,R12,Math.PI/12),k=2*A12;
-    return{protos:[d,...outward(d,'tri',i=>i%2===0)],t1:v(k,0),t2:v(k*.5,k*S3/2)}}}
+    return{protos:[d,...outward(d,'tri',i=>i%2===0)],t1:v(k,0),t2:v(k*.5,k*S3/2)}}},
+
+  /* the two snub tilings complete the 11 Archimedean tilings (Critchlow,
+     Order in Space: 3 regular and 8 semi-regular). Both are chiral */
+  snubsq:{label:'Snub square',g:'Other semi-regular',vf:'3.3.4.3.4',build(){
+    /* two unit squares per cell, turned +15° and −15°; every corner is a square
+       corner, so the triangles are the unit-edge triples between them */
+    const L=Math.sqrt(2+S3), th=Math.PI/12, R=Math.SQRT1_2;
+    const sq=[regular(4,0,0,R,Math.PI/4+th),regular(4,L/2,L/2,R,Math.PI/4-th)];
+    const pts=[], put=q=>{if(!pts.some(o=>len(sub(o,q))<1e-6)) pts.push(q)};
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++) for(const s0 of sq) for(const q of s0) put(add(q,v(i*L,j*L)));
+    const tris=[], one=(a,b)=>Math.abs(len(sub(a,b))-1)<1e-6;
+    for(let a=0;a<pts.length;a++)for(let b=a+1;b<pts.length;b++) if(one(pts[a],pts[b]))
+      for(let c=b+1;c<pts.length;c++) if(one(pts[a],pts[c])&&one(pts[b],pts[c])){
+        const t=[pts[a],pts[b],pts[c]], m=centroid(t);
+        if(m.x>-0.2&&m.x<L+0.2&&m.y>-0.2&&m.y<L+0.2) tris.push(t);
+      }
+    return{protos:[...sq,...tris],t1:v(L,0),t2:v(0,L)}}},
+  snubhex:{label:'Snub hexagonal',g:'Other semi-regular',vf:'3.3.3.3.6',build(){
+    /* triangle grid with hexagons on a √7 lattice: 2·e1+e2 and its 60° turn */
+    const e1=v(1,0),e2=v(.5,S3/2), A=add(mul(e1,2),e2), B=add(mul(e1,-1),mul(e2,3));
+    const holes=[]; for(let m=-2;m<=2;m++)for(let n=-2;n<=2;n++) holes.push(add(mul(A,m),mul(B,n)));
+    const out=[regular(6,0,0,1,0)];
+    for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){
+      const o=add(mul(e1,a),mul(e2,b));
+      for(const t of [[o,add(o,e1),add(o,e2)],[add(o,e1),add(add(o,e1),e2),add(o,e2)]]){
+        const c=centroid(t);
+        if(len(c)>2.8||holes.some(h=>len(sub(c,h))<1)) continue;
+        out.push(t);
+      }
+    }
+    return{protos:out,t1:A,t2:B}}},
+
+  /* demi-regular (2-uniform): regular polygons edge to edge, two kinds of
+     corner. Each is a dissection of a tiling above, which keeps every edge 1 */
+  du36_346:{label:'Hexagons in triangles',g:'Demi-regular (2-uniform)',vf:'[3⁶; 3⁴.6]',build(){
+    /* triangle grid; one hexagon per 3×3 block, spaced so no two share a corner */
+    const e1=v(1,0),e2=v(.5,S3/2),out=[regular(6,0,0,1,0)];
+    for(let a=0;a<3;a++)for(let b=0;b<3;b++){
+      const o=add(mul(e1,a),mul(e2,b));
+      for(const t of [[o,add(o,e1),add(o,e2)],[add(o,e1),add(add(o,e1),e2),add(o,e2)]]){
+        const c=centroid(t);
+        /* drop the six triangles each hexagon covers, at the block's four corners */
+        if(![v(0,0),mul(e1,3),mul(e2,3),add(mul(e1,3),mul(e2,3))].some(h=>len(sub(c,h))<1)) out.push(t);
+      }
+    }
+    return{protos:out,t1:mul(e1,3),t2:mul(e2,3)}}},
+  du36_3434:{label:'Rhombitrihexagonal, hexagons split',g:'Demi-regular (2-uniform)',vf:'[3⁶; 3².4.3.4]',build(){
+    /* 3.4.6.4 with every hexagon cut into six triangles round its centre */
+    const h=regular(6,0,0,1,0),k=1+S3,fan=h.map((p,i)=>[v(0,0),p,h[(i+1)%6]]);
+    return{protos:[...fan,...outward(h,'sq'),...corners(h)],t1:v(k*Math.cos(Math.PI/6),k*Math.sin(Math.PI/6)),t2:v(0,k)}}},
+  du36_3344:{label:'Two triangle rows, one square row',g:'Demi-regular (2-uniform)',vf:'[3⁶; 3³.4²]',build(){
+    const h=S3/2;
+    return{protos:[
+      [v(0,0),v(1,0),v(1,1),v(0,1)],
+      [v(0,1),v(1,1),v(.5,1+h)],[v(.5,1+h),v(1,1),v(1.5,1+h)],
+      [v(.5,1+h),v(1.5,1+h),v(1,1+2*h)],[v(1,1+2*h),v(1.5,1+h),v(2,1+2*h)]],
+      t1:v(1,0),t2:v(0,1+2*h)}}},
+  du3344_44:{label:'Two square rows, one triangle row',g:'Demi-regular (2-uniform)',vf:'[3³.4²; 4⁴]',build(){
+    const h=S3/2;
+    return{protos:[
+      [v(0,0),v(1,0),v(1,1),v(0,1)],[v(0,1),v(1,1),v(1,2),v(0,2)],
+      [v(0,2),v(1,2),v(.5,2+h)],[v(.5,2+h),v(1,2),v(1.5,2+h)]],
+      t1:v(1,0),t2:v(.5,2+h)}}},
+  du3464_4612:{label:'Truncated trihexagonal, every third dodecagon split',g:'Demi-regular (2-uniform)',vf:'[3.4.6.4; 4.6.12]',build(){
+    /* 4.6.12 on a √3 super-lattice: of each three dodecagons one becomes a
+       3.4.6.4 patch (hexagon, six squares, six triangles), which fills it exactly */
+    const k=3+S3,t1=v(k,0),t2=v(k*.5,k*S3/2);
+    const at=(poly,o)=>poly.map(q=>add(q,o)), d=regular(12,0,0,R12,Math.PI/12);
+    const ring=o=>[...outward(at(d,o),'sq',i=>i%2===1),...outward(at(d,o),'hex',i=>i%2===0)];
+    const h=regular(6,0,0,1,0);   /* its squares face the ring's hexagons, so corners read 3.4.6.4 */
+    return{protos:[h,...outward(h,'sq'),...corners(h),...ring(v(0,0)),at(d,t1),...ring(t1),at(d,t2),...ring(t2)],
+      t1:add(t1,t2),t2:sub(mul(t2,2),t1)}}}
 };
+
+/* the corners of a tiling, sorted into kinds by the polygons around them
+   (read round the corner, up to rotation and reflection) */
+function vertexTypes(tiles){
+  const idx=pointIndex(1e-3*(len(sub(tiles[0].pts[0],tiles[0].pts[1]))||1)), verts=[];
+  for(const t of tiles){const n=t.pts.length;
+    for(let i=0;i<n;i++){
+      const p=t.pts[i], a=sub(t.pts[(i-1+n)%n],p), b=sub(t.pts[(i+1)%n],p);
+      let ang=Math.atan2(a.x*b.y-a.y*b.x,a.x*b.x+a.y*b.y); ang=Math.abs(ang);
+      const w=idx.get(p); let e=w&&w.v; if(!e){e={p,parts:[],sum:0};idx.add(p,e);verts.push(e)}
+      const mid=Math.atan2(t.c.y-p.y,t.c.x-p.x);
+      e.parts.push({n,mid}); e.sum+=ang;
+    }
+  }
+  const sup=d=>String(d).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
+  const name=seq=>{ /* 3.3.4.3.4 -> 3².4.3.4 */
+    const out=[]; for(let i=0;i<seq.length;){let j=i;while(j<seq.length&&seq[j]===seq[i])j++;out.push(seq[i]+(j-i>1?sup(j-i):''));i=j}
+    return out.join('.');
+  };
+  const canon=seq=>{let best=null;const L=seq.length;
+    for(const s0 of [seq,[...seq].reverse()]) for(let r=0;r<L;r++){const c=[...s0.slice(r),...s0.slice(0,r)];const k=c.join('.');if(best===null||k<best)best=k}
+    return best.split('.').map(Number)};
+  const kinds=new Map(), out=[];
+  for(const e of verts){
+    if(Math.abs(e.sum-TAU)>1e-3) continue;           /* the panel's ragged edge */
+    const seq=e.parts.sort((x,y)=>x.mid-y.mid).map(x=>x.n), key=canon(seq).join('.');
+    if(!kinds.has(key)) kinds.set(key,{key,name:name(canon(seq)),count:0});
+    kinds.get(key).count++; out.push({p:e.p,key});
+  }
+  const list=[...kinds.values()].sort((a,b)=>a.key<b.key?-1:1);
+  return {kinds:list,verts:out};
+}
+/* corners coloured by kind, for the Guides view (cyan and magenta, then more) */
+const VERTEX_COLS=['#38bdf8','#e879f9','#facc15','#4ade80','#fb923c'];
+function vertexDots(tiles){
+  const {kinds,verts}=vertexTypes(tiles), at=new Map(kinds.map((k,i)=>[k.key,i]));
+  return verts.map(x=>Object.assign(v(x.p.x,x.p.y),{col:VERTEX_COLS[at.get(x.key)%VERTEX_COLS.length]}));
+}
 
 /* families shown in the tiling list, in this order */
 const TILING_GROUPS=[
   ['Regular','one polygon, every vertex alike'],
   ['Truncated','a regular tiling with its corners cut off'],
-  ['Other semi-regular','two or more polygons, every vertex alike']
+  ['Other semi-regular','two or more polygons, every vertex alike'],
+  ['Demi-regular (2-uniform)','regular polygons, two kinds of corner']
 ];
 
 /* replicate the base cell over a rectangle, de-duplicating shared tiles */
@@ -1898,7 +2028,7 @@ function insetConvex(p,d){
    made by insetting them. The multigrid's star motif isn't convex (an inset
    shrinks a star to its kernel), so it's filled and stroked the way the
    polygons-in-contact engine is */
-const convexCells = s => s.engine === 'voro' || (s.engine === 'multi' && !s.mMotif);
+const convexCells = s => s.engine === 'voro' || (s.engine === 'multi' && !s.mMotif) || (s.engine === 'phi' && s.phiForm === 'sun' && s.phiCells);
 function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>17;s^=s<<5;s>>>=0;return s/4294967296}}
 
 /* ---------- repeating seed layouts --------------------------------------
@@ -2597,6 +2727,7 @@ function setLref(shapes){
   LREF=L[Math.floor(L.length*0.5)]||100;      /* median, so outliers don't skew it */
 }
 function pathD(pts,round){
+  if(pts.open) return pts.length>1?openD(pts):'';
   const n=pts.length; if(n<3) return '';
   if(round<=0.004) return 'M'+pts.map(p=>f(p.x)+' '+f(p.y)).join(' L')+' Z';
   const R=round*0.5*LREF, w=Math.pow(round,4);  /* w pulls every edge to a half */
@@ -2925,6 +3056,14 @@ const ENGINES=[
    src:'Robert Fathauer, <i>Tessellations: Mathematics, Art, and Recreation</i>, A K Peters/CRC Press 2021 [29] — ch.6 polyforms and rep-tiles, ch.8 substitution tilings, ch.9 fractal tilings. Answers item 07 of the research catalogue: subdivide a tile configuration at a smaller scale by a stored rule, to a finite depth.'},
   {id:'multi',name:'Quasiperiodic multigrid', sub:'de Bruijn · Penrose', tag:'doc', tagText:'documented', def:{mN:5,mOffset:0.2,scale:40,width:3,round:0,mMotif:false},
    src:'N. G. de Bruijn, <i>Algebraic theory of Penrose\'s non-periodic tilings</i> (1981) [26]; method implemented from the mathematics. Prompted by Bhatia &amp; Reich, <i>Pattern Collider</i> [27]. Relates to the decagonal geometry discussed by Lu &amp; Steinhardt [4] — but this is a mathematical construction, <b>not</b> a claim about historical method.'},
+  {id:'phi', name:'Golden ratio', sub:'φ rectangle · sunflower · pentagram', tag:'doc', tagText:'documented',
+   def:{phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,phiGrad:40,
+        scale:320,width:1.5,round:0,rotation:0,mode:'line',pal:'ivory',frame:false},
+   src:'Euclid, <i>Elements</i> VI (c. 300 BC): "extreme and mean ratio". The golden rectangle and its spiral of quarter circles; H. Vogel, <i>A better way to construct the sunflower head</i>, Mathematical Biosciences (1979): seed n at n × 137.5°, radius ∝ √n; the pentagon, whose diagonal is φ times its side.'},
+  {id:'guil', name:'Guilloché', sub:'Spirograph · rose engine', tag:'doc', tagText:'documented',
+   def:{glForm:'hypo',glR:100,glr:30,glD:80,glCopies:1,glSpread:100,glShrink:0,glLobes:12,glAmp:12,glRings:24,glPhase:30,glTile:false,
+        scale:300,width:0.6,round:0,rotation:0,mode:'line',pal:'lapis',frame:false},
+   src:'Engine-turning (guilloché): the rose-engine lathe of the 1500s, Fabergé\'s enamelled eggs (1880s), and the security printing of banknotes and stamps since the early 1800s, including the reverse of India\'s 1996 ₹10 note. Curves from the mathematics of the Spirograph: hypotrochoids and epitrochoids.'},
   {id:'voro', name:'Voronoi — sharp to round', sub:'contemporary', tag:'pl', def:{vlayout:'hex',vrepeat:2,vcount:12,vjitter:55,vrelax:2,width:5,round:0.5},
    src:'Contemporary construction, not a historic reconstruction. Related to controlled-variation work such as <i>Random Zellij Compositions</i>, Bridges archive [20].'}
 ];
@@ -2943,6 +3082,12 @@ const MODE_TIPS={construct:'Show the construction guides behind the pattern',lin
    adjusted afterwards. The note says which construction produces it, because a
    look is not a claim about any historic object. */
 const PRESETS=[
+  {name:'Sunflower cells',note:'500 seeds, each turned by the golden angle 137.5°, as Voronoi cells filled by position',
+   s:{engine:'phi',phiForm:'sun',phiSeeds:500,phiAngle:137.5,phiCells:true,scale:330,width:2,mode:'mosaic',pal:'brass',colourBy:'position',frame:false}},
+  {name:'Guilloché rosette',note:'Spirograph 100 : 30 (10 petals), repeated 85 times with a small turn each, as on a banknote',
+   s:{engine:'guil',glForm:'hypo',glR:100,glr:30,glD:80,glCopies:85,glSpread:100,scale:300,width:0.6,mode:'line',pal:'lapis',frame:false}},
+  {name:'Rose engine dial',note:'Rose-engine lathe: 36 wavy rings with a twist between them, as on a watch dial',
+   s:{engine:'guil',glForm:'rose',glLobes:14,glAmp:10,glRings:36,glPhase:45,glCopies:1,scale:320,width:0.8,mode:'line',pal:'chrome',frame:false}},
   {name:'Moroccan Zellige 12-Star',note:'12-fold star medallion in Moroccan zellige palette',
    s:{engine:'pic',tiling:'trunctrihex',angle:38,scale:60,width:4,mode:'mosaic',pal:'zellige',colourBy:'type',frame:true}},
   {name:'Archimedean Dual Kagome Lattice',note:'3.6.3.6 trihexagonal tiling with dual rhombille grid overlay and edge chamfer',
@@ -2971,6 +3116,8 @@ const DEF={engine:'pic',tiling:'octasq',mode:'line',
   tessKochBase:'hex',
   subFam:'sierpinski',subDepth:3,subScale:0.5,subTwist:0,subMask:'all',subSegments:6,subMirror:true,
   mN:5,mOffset:0.2,mDisorder:0,mMotif:false,
+  phiForm:'rect',phiDepth:10,phiSeeds:500,phiAngle:137.5,phiCells:true,phiDot:70,phiGrad:40,
+  glForm:'hypo',glR:100,glr:30,glD:80,glCopies:1,glSpread:100,glShrink:0,glLobes:12,glAmp:12,glRings:24,glPhase:30,glTile:false,
   subRule:'penrose',subDepth:4,
   vlayout:'hex',vrepeat:3,vjitter:55,vcount:24,vsym:8,vmirror:true,vrelax:2,seed:7,
   gType:'square',gW:4,gH:4,gSub:1,gSize:56,gSym:'d4',gTool:'line',gChain:true,gSmartSnap:true,gShowGrid:true,gShowCell:true,
@@ -3008,7 +3155,11 @@ const CTRL={
     ['hex','Hexagonal {6,3}'],['tri','Triangular {3,6}'],['square','Square {4,4}'],
     ['trihex','Trihexagonal (Kagome) 3.6.3.6'],['octasq','Truncated square 4.8.8'],
     ['rhombitri','Rhombitrihexagonal 3.4.6.4'],['trunchex','Truncated hexagonal 3.12.12'],
-    ['trunctrihex','Truncated trihexagonal 4.6.12'],['elongtri','Elongated triangular 3.3.3.4.4']],
+    ['trunctrihex','Truncated trihexagonal 4.6.12'],['elongtri','Elongated triangular 3.3.3.4.4'],
+    ['snubsq','Snub square 3.3.4.3.4'],['snubhex','Snub hexagonal 3.3.3.3.6'],
+    ['du36_346','Demi-regular [3⁶; 3⁴.6]'],['du36_3434','Demi-regular [3⁶; 3².4.3.4]'],
+    ['du36_3344','Demi-regular [3⁶; 3³.4²]'],['du3344_44','Demi-regular [3³.4²; 4⁴]'],
+    ['du3464_4612','Demi-regular [3.4.6.4; 4.6.12]']],
     when:s=>s.tessFam==='regular'},
   {k:'tessEdge', label:'Tile edge profile', type:'sel', opts:[
     ['straight','Straight edges'],['star','Inward star (darts)'],['petal','Curved petal'],['zigzag','Zig-zag']],
@@ -3103,6 +3254,36 @@ const CTRL={
   {k:'rotation',label:'Rotation',      min:0,max:90,step:1,unit:'°'},
   {k:'round',   label:'Sharp → round', min:0,max:1,step:0.01,pct:true}
  ],
+ phi:[
+  {k:'phiForm', label:'Form',type:'sel',opts:[
+    ['rect','Golden rectangle and spiral'],['sun','Sunflower: golden angle'],['penta','Pentagram: φ inside φ']]},
+  {k:'phiDepth',label:s=>s.phiForm==='penta'?'Nested stars':'Squares',min:1,max:s=>s.phiForm==='penta'?8:16,step:1,when:s=>s.phiForm!=='sun'},
+  {k:'phiSeeds',label:'Seeds',           min:20,max:1500,step:1,when:s=>s.phiForm==='sun'},
+  {k:'phiAngle',label:'Turn between seeds',min:130,max:145,step:0.01,unit:'°',when:s=>s.phiForm==='sun'},
+  {k:'phiCells',label:'Draw as cells (Voronoi)',type:'chk',when:s=>s.phiForm==='sun'},
+  {k:'phiGrad', label:'Size gradient (centre → rim)',min:-100,max:100,step:1,unit:'%',when:s=>s.phiForm==='sun'},
+  {k:'phiDot',  label:'Seed size',       min:10,max:100,step:1,unit:'%',when:s=>s.phiForm==='sun'&&!s.phiCells},
+  {k:'scale',   label:'Size',            min:60,max:600,step:1,unit:' px',len:true},
+  {k:'rotation',label:'Rotation',        min:0,max:90,step:1,unit:'°'}
+ ],
+ guil:[
+  {k:'glForm',  label:'Machine',type:'sel',opts:[
+    ['hypo','Spirograph — wheel inside the ring'],['epi','Spirograph — wheel outside the ring'],
+    ['rose','Rose engine — wavy rings'],['wave','Wave bands — borders and backgrounds']]},
+  {k:'glR',     label:'Ring teeth',      min:10,max:200,step:1,when:s=>guilSpiro(s)},
+  {k:'glr',     label:'Wheel teeth',     min:3,max:150,step:1,when:s=>guilSpiro(s)},
+  {k:'glD',     label:'Pen distance',    min:0,max:150,step:1,unit:'%',when:s=>guilSpiro(s)},
+  {k:'glLobes', label:s=>s.glForm==='wave'?'Waves across':'Rosette lobes',min:1,max:48,step:1,when:s=>!guilSpiro(s)},
+  {k:'glAmp',   label:'Wobble',          min:0,max:50,step:1,unit:'%',when:s=>!guilSpiro(s)},
+  {k:'glRings', label:s=>s.glForm==='wave'?'Rows':'Rings',min:1,max:80,step:1,when:s=>!guilSpiro(s)},
+  {k:'glPhase', label:'Twist between rings',min:0,max:100,step:1,unit:'%',when:s=>!guilSpiro(s)},
+  {k:'glCopies',label:'Copies (repeat + rotate)',min:1,max:200,step:1},
+  {k:'glSpread',label:s=>s.glForm==='wave'?'Phase spread of copies':'Turn spread of copies',min:0,max:100,step:1,unit:'%',when:s=>s.glCopies>1},
+  {k:'glShrink',label:'Shrink across copies',min:0,max:80,step:1,unit:'%',when:s=>s.glCopies>1&&s.glForm!=='wave'},
+  {k:'glTile',  label:'Repeat across the panel',type:'chk',when:s=>s.glForm!=='wave'},
+  {k:'scale',   label:'Size (radius)',   min:40,max:600,step:1,unit:' px',len:true,when:s=>s.glForm!=='wave'},
+  {k:'rotation',label:'Rotation',        min:0,max:90,step:1,unit:'°',when:s=>s.glForm!=='wave'}
+ ],
  voro:[
   {k:'vlayout',label:'Seed layout',type:'sel',opts:[
     ['hex','Hexagonal repeat'],['grid','Square repeat'],['brick','Brick repeat'],
@@ -3119,7 +3300,7 @@ const CTRL={
  ]
 };
 const COMMON=[
-  {k:'width',label:'Line / rib width',min:1,max:22,step:.5,unit:' px',len:true},
+  {k:'width',label:'Line / rib width',min:s=>s.engine==='guil'?0.2:1,max:22,step:s=>s.engine==='guil'?0.1:.5,unit:' px',len:true},
   {k:'frame',label:'Border frame',type:'chk'},
   {k:'palMode',label:'Palette',type:'sel',opts:[['preset','Preset swatches'],['custom','Generated']]},
   {k:'cHue',     label:'Base hue',   min:0,max:360,step:1,unit:'°',when:s=>s.palMode==='custom'},
@@ -3214,6 +3395,8 @@ function build(){
       under.push(t.pts);
       if(st.mode==='construct'){rays.push(...r.rays);dots.push(...r.mids)}
     }
+    /* a demi-regular tiling shows its two kinds of corner in two colours */
+    if(st.mode==='construct'&&!useDual&&/^Demi/.test((TILINGS[st.tiling]||{}).g||'')) for(const d of vertexDots(tiles)) dots.push(d);
     if(st.mode==='mosaic'&&!useDual){
       faces=makeFaces(ptiles,W,H,st.scale*0.02,st.scale*1.2);
       /* the largest tiles are the star centres that "Colour by ring" measures from */
@@ -3225,6 +3408,15 @@ function build(){
     const dual=extractDualGrid(tiles, W, H);
     dualLines=dual.dualLines;
     dualNodes=dual.dualNodes;
+  } else if(st.engine==='phi'){
+    const g=golden(st,W,H);
+    for(const x of g.shapes) shapes.push(x);
+    under.push(...g.under); rays.push(...g.rays); dots.push(...g.dots);
+  } else if(st.engine==='guil'){
+    const g=guilloche(st,W,H);
+    /* a loop, not push(...): thousands of curves would overflow the call stack */
+    for(const x of g.shapes) shapes.push(x);
+    under.push(...g.under); rays.push(...g.rays); dots.push(...g.dots);
   } else if(st.engine==='subst'){
     const {tiles,parents}=substitution(st,W,H);
     for(const t of tiles){const c=centroid(t.p);shapes.push({pts:t.p,c,n:t.p.length,cls:t.t})}
@@ -3241,6 +3433,7 @@ function build(){
         under.push(t.pts);
         if(st.mode==='construct') dots.push(t.c);
       }
+      if(st.mode==='construct'&&/^Demi/.test((TILINGS[st.tessType]||{}).g||'')) for(const d of vertexDots(ptiles)) dots.push(d);
       const dual=extractDualGrid(ptiles, W, H);
       dualLines=dual.dualLines;
       dualNodes=dual.dualNodes;
@@ -3362,6 +3555,247 @@ function weave(shapes,w){
   return stubs;
 }
 const openD=pts=>'M'+pts.map(p=>f(p.x)+' '+f(p.y)).join(' L');
+
+/* ============================================================ guilloché
+   The engine-turner's patterns on banknotes, watch dials and Fabergé eggs.
+   Two machines, both simple to state:
+   · Spirograph: a wheel of r teeth rolls inside (hypotrochoid) or outside
+     (epitrochoid) a fixed ring of R teeth, and a pen d from the wheel's centre
+     traces the curve. It closes after r/gcd(R,r) turns, with R/gcd petals.
+   · Rose engine: the lathe spins while a wavy cam (the rosette) rocks it, so
+     each cut ring wobbles in rhythm; or, unrolled, rows of waves for borders.
+   Repeating one curve many times, each copy turned a little, is what makes it
+   shimmer — and what makes it so hard to forge. */
+const gcdInt=(a,b)=>{a=Math.abs(Math.round(a));b=Math.abs(Math.round(b));while(b){[a,b]=[b,a%b]}return a||1};
+const guilSpiro=s=>s.glForm==='hypo'||s.glForm==='epi';
+/* the teeth actually used: a wheel as large as the ring inside it is a point */
+function guilTeeth(s){
+  const R=Math.round(s.glR), r=Math.round(s.glr)===R&&s.glForm==='hypo'?R-1:Math.round(s.glr);
+  const g=gcdInt(R,r);
+  return {R,r,g,turns:r/g,petals:R/g};
+}
+/* centre spacing when the motif repeats across the panel */
+const guilSpacing=s=>2*s.scale;
+let GUIL_SHOWN=0;   /* copies actually drawn, after the point budget */
+function guilloche(s,W,H){
+  const shapes=[],under=[],rays=[],dots=[];
+  const rot0=(s.rotation||0)*Math.PI/180, copies=Math.max(1,Math.round(s.glCopies)), BUDGET=150000;
+  const spread=s.glSpread/100, shrink=s.glShrink/100;
+  GUIL_SHOWN=copies;
+  if(s.glForm==='wave'){
+    /* rows of waves across the whole panel; copies shift the phase */
+    const rows=Math.max(1,Math.round(s.glRings)), m=W*0.05, gap=H/rows;
+    const shownW=Math.max(1,Math.min(copies,Math.floor(8000/(rows+1))));
+    const A=gap*s.glAmp/50, k=Math.max(1,s.glLobes)*TAU/W;
+    const n=Math.max(40,Math.min(900,Math.floor(BUDGET/((rows+1)*shownW))));
+    GUIL_SHOWN=shownW;
+    for(let c=0;c<shownW;c++) for(let j=0;j<=rows;j++){
+      const ph=j*TAU*s.glPhase/100+(copies>1?c/shownW*spread*TAU:0), y0=j*gap, pts=[];
+      for(let i=0;i<=n;i++){const x=-m+(W+2*m)*i/n; pts.push(v(x,y0+A*Math.sin(k*x+ph)))}
+      pts.open=true; shapes.push({pts,c:v(W/2,y0),n:0,cls:c});
+    }
+    return {shapes,under,rays,dots};
+  }
+  /* where the motif sits: once at the centre, or on a square lattice */
+  const C=v(W/2,H/2), centres=[C];
+  if(s.glTile){
+    const sp=guilSpacing(s), nx=Math.ceil(W/sp/2)+1, ny=Math.ceil(H/sp/2)+1;
+    centres.length=0;
+    for(let j=-ny;j<=ny;j++) for(let i=-nx;i<=nx;i++){
+      const c=v(C.x+i*sp,C.y+j*sp);
+      if(c.x>-sp&&c.x<W+sp&&c.y>-sp&&c.y<H+sp) centres.push(c);
+    }
+  }
+  let curve, period, petalAngle;
+  if(guilSpiro(s)){
+    const {R,r,turns,petals}=guilTeeth(s), d=r*s.glD/100, epi=s.glForm==='epi';
+    const a=epi?R+r:R-r, q=a/r, ext=Math.abs(a)+d||1, k=s.scale/ext;
+    curve=t=>epi?v(k*(a*Math.cos(t)-d*Math.cos(q*t)),k*(a*Math.sin(t)-d*Math.sin(q*t)))
+                :v(k*(a*Math.cos(t)+d*Math.cos(q*t)),k*(a*Math.sin(t)-d*Math.sin(q*t)));
+    period=TAU*turns; petalAngle=TAU/petals;
+  }else{
+    /* rose engine: concentric rings, each wobbling with the rosette's lobes */
+    const rings=Math.max(1,Math.round(s.glRings)), lobes=Math.max(1,Math.round(s.glLobes)), A=s.glAmp/100;
+    curve=null; period=TAU; petalAngle=TAU/lobes;
+    const ringCurve=i=>{
+      /* twist: each ring's wave runs a little behind the last; 100% is one full lobe across all rings */
+      const f=rings>1?i/(rings-1):0, base=s.scale*(rings>1?0.12+0.88*f:1)/(1+A), ph=f*TAU*s.glPhase/100;
+      return t=>{const rr=base*(1+A*Math.sin(lobes*t-ph));return v(rr*Math.cos(t),rr*Math.sin(t))};
+    };
+    /* within the point budget and a cap on separate curves: thin the copies first */
+    const MAXC=8000, perRing=rings*centres.length;
+    let shown=Math.max(1,Math.min(copies,Math.floor(MAXC/perRing),Math.floor(BUDGET/(48*perRing))));
+    const per=Math.max(24,Math.min(720,Math.floor(BUDGET/(perRing*shown))));
+    GUIL_SHOWN=shown;
+    for(const c0 of centres) for(let c=0;c<shown;c++){
+      const f=c/shown, ang=rot0+(copies>1?f*spread*petalAngle:0), sc=1-shrink*f;
+      for(let i=0;i<rings;i++){
+        const fn=ringCurve(i), pts=[];
+        for(let j=0;j<per;j++){const p=fn(TAU*j/per);pts.push(add(c0,rot(mul(p,sc),ang)))}
+        shapes.push({pts,c:c0,n:0,cls:i});
+      }
+    }
+    return {shapes,under,rays,dots};
+  }
+  /* sample finely enough for the petals, within a budget across all copies */
+  const turns=period/TAU, need=Math.min(60000,Math.ceil(turns*90));   /* the least that still reads as a curve */
+  let steps=Math.min(60000,Math.ceil(turns*720),Math.max(need,Math.floor(BUDGET/(copies*centres.length))));
+  /* a long curve (many turns) on many copies and tiles would be millions of
+     points: keep fewer copies, spread over the same turn, rather than freeze */
+  let shown=Math.min(copies,Math.max(1,Math.floor(8000/centres.length)));
+  if(steps*shown*centres.length>BUDGET) shown=Math.max(1,Math.floor(BUDGET/(steps*centres.length)));
+  if(steps*shown*centres.length>BUDGET) steps=Math.max(60,Math.floor(BUDGET/(shown*centres.length)));
+  const base=[];
+  for(let i=0;i<steps;i++) base.push(curve(period*i/steps));
+  for(const c0 of centres) for(let c=0;c<shown;c++){
+    const f=c/shown, ang=rot0+(copies>1?f*spread*petalAngle:0), sc=1-shrink*f;
+    shapes.push({pts:base.map(p=>add(c0,rot(mul(p,sc),ang))),c:c0,n:0,cls:c});
+  }
+  GUIL_SHOWN=shown;
+  if(s.mode==='construct'){
+    /* the machine itself: the fixed ring, the rolling wheel at the start, the pen arm */
+    const {R,r}=guilTeeth(s), d=r*s.glD/100, epi=s.glForm==='epi';
+    const ext=Math.abs(epi?R+r:R-r)+d||1, k=s.scale/ext;
+    const circle=(c,rad)=>{const o=[];for(let i=0;i<96;i++){const t=TAU*i/96;o.push(v(c.x+rad*Math.cos(t),c.y+rad*Math.sin(t)))}return o};
+    const wc=add(C,rot(v(k*(epi?R+r:R-r),0),rot0)), pen=add(C,rot(curve(0),rot0));
+    under.push(circle(C,k*R),circle(wc,k*r));
+    rays.push([wc,pen]); dots.push(C,wc,pen);
+  }
+  return {shapes,under,rays,dots};
+}
+
+/* ============================================================ golden ratio
+   φ = (1+√5)/2: cut a line so the whole is to the long part as the long part
+   is to the short (Euclid's "extreme and mean ratio"). Three places it truly
+   is, rather than the myths:
+   · the golden rectangle: cut a square off, the rest is golden again, and
+     quarter circles in the squares draw the golden spiral;
+   · the sunflower: seed n at n × the golden angle (137.5°), radius ∝ √n
+     (Vogel, 1979), whose spiral arms come in Fibonacci numbers;
+   · the pentagram: a pentagon's diagonal is φ × its side, and the star inside
+     it holds a smaller pentagon, φ² times smaller, forever. */
+const GOLDEN_ANGLE=360/(PHI*PHI);   /* 137.507…° */
+function arcPts(c,from,to,n){
+  const r=len(sub(from,c)), a0=Math.atan2(from.y-c.y,from.x-c.x);
+  let d=Math.atan2(to.y-c.y,to.x-c.x)-a0; while(d>Math.PI) d-=TAU; while(d<-Math.PI) d+=TAU;
+  const out=[]; for(let i=0;i<=n;i++){const a=a0+d*i/n;out.push(v(c.x+r*Math.cos(a),c.y+r*Math.sin(a)))}
+  out.open=true; return out;
+}
+/* seeds only reach their near neighbours, so each cell is clipped against the
+   seeds in nearby grid buckets: O(n), where the general helper is O(n²) */
+function nearVoronoi(sites,W,H,reach){
+  /* the seeds' own extent, plus a margin: outer cells stay small, so the search ends soon */
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of sites){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}
+  const box=[v(x0-reach,y0-reach),v(x1+reach,y0-reach),v(x1+reach,y1+reach),v(x0-reach,y1+reach)];
+  const g=new Map(), key=(i,j)=>i+','+j, b=p=>[Math.floor(p.x/reach),Math.floor(p.y/reach)];
+  sites.forEach((p,i)=>{const [x,y]=b(p);const k=key(x,y);if(!g.has(k))g.set(k,[]);g.get(k).push(i)});
+  /* grow the search ring by ring: a cell is final once every seed within twice
+     its farthest corner has been tried (off the golden angle the seeds line up
+     in arms, and a cell's true neighbours can be several buckets away) */
+  const maxRing=Math.ceil(Math.hypot(W,H)/reach)+2;
+  return sites.map((A,i)=>{
+    let cell=box; const [x,y]=b(A);
+    for(let r=0;r<=maxRing;r++){
+      for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;   /* this ring only */
+        for(const j of g.get(key(x+dx,y+dy))||[]){
+          if(j===i) continue; cell=clipHalf(cell,A,sites[j]); if(cell.length<3) return [];
+        }
+      }
+      let far=0; for(const q of cell) far=Math.max(far,len(sub(q,A)));
+      if(r*reach>=2*far) break;
+    }
+    return cell;
+  });
+}
+function golden(s,W,H){
+  const shapes=[],under=[],rays=[],dots=[], rot0=(s.rotation||0)*Math.PI/180, C=v(W/2,H/2);
+  const turn=p=>add(C,rot(sub(p,C),rot0));
+  const turnOpen=pts=>Object.assign(pts.map(turn),{open:true});   /* map() drops the open flag */
+  if(s.phiForm==='sun'){
+    const N=Math.round(s.phiSeeds), Rmax=s.scale, c=Rmax/Math.sqrt(N), ang=s.phiAngle*Math.PI/180, sites=[];
+    for(let n=1;n<=N;n++){const r=c*Math.sqrt(n), a=n*ang+rot0; sites.push(v(C.x+r*Math.cos(a),C.y+r*Math.sin(a)))}
+    /* size gradient: +100% grows from a speck at the centre to full size at the
+       rim, -100% the other way round, 0 keeps every seed the same */
+    const g=Math.max(-0.95,Math.min(0.95,(s.phiGrad||0)/100));
+    const sizeAt=i=>{const t=Math.sqrt((i+1)/N);return g>=0?(1-g)+g*t:1+g*t};
+    if(s.phiCells){
+      /* cells, clipped to a disc just outside the last seed so the edge is round */
+      const cells=nearVoronoi(sites,W,H,c*3.2), disc=regular(96,C.x,C.y,Rmax+c*0.9,0);
+      cells.forEach((cl,i)=>{ if(cl.length<3) return;
+        let q=cl; for(let k=0;k<disc.length&&q.length>=3;k++){const a=disc[k],bb=disc[(k+1)%disc.length],nm=norm(v(-(bb.y-a.y),bb.x-a.x));q=clipPlane(q,nm,nm.x*a.x+nm.y*a.y)}
+        if(g) q=q.map(pt=>add(sites[i],mul(sub(pt,sites[i]),sizeAt(i))));   /* shrink toward the seed */
+        if(q.length>=3) shapes.push({pts:q,c:sites[i],n:q.length,cls:i%13});
+      });
+    }else{
+      sites.forEach((p,i)=>shapes.push({pts:regular(16,p.x,p.y,c*s.phiDot/100*0.5*sizeAt(i),0),c:p,n:16,cls:i%13}));
+    }
+    if(s.mode==='construct'){
+      /* the spiral arms (parastichies): seed n to n+F for two Fibonacci numbers */
+      const fib=[1,2,3,5,8,13,21,34,55,89,144,233,377];
+      const near=fib.filter(F=>F<=Math.sqrt(N)*1.6), [f1,f2]=near.slice(-2);
+      for(const F of [f1,f2]) if(F) for(let n=0;n+F<N;n++) rays.push([sites[n],sites[n+F]]);
+      dots.push(C);
+    }
+    return {shapes,under,rays,dots,info:{N}};
+  }
+  if(s.phiForm==='penta'){
+    /* nested pentagrams: each level's inner pentagon, turned 36°, is φ² smaller */
+    const depth=Math.round(s.phiDepth); let R=s.scale, ph=-Math.PI/2+rot0;
+    for(let k=0;k<depth&&R>1.5;k++){
+      const P=regular(5,C.x,C.y,R,ph), star=[0,2,4,1,3].map(i=>P[i]);
+      shapes.push({pts:P,c:C,n:5,cls:2*k},{pts:star,c:C,n:5,cls:2*k+1});
+      if(s.mode==='construct') for(let i=0;i<5;i++) rays.push([P[i],P[(i+2)%5]]);
+      R/=PHI*PHI; ph+=Math.PI/5;
+    }
+    return {shapes,under,rays,dots,info:{}};
+  }
+  /* golden rectangle, as large as fits; squares cut off in turn, whirling inwards */
+  const Wr=Math.min(s.scale*2,W*0.92,H*0.92*PHI), Hr=Wr/PHI;
+  let x=C.x-Wr/2, y=C.y-Hr/2, w=Wr, h=Hr, prev=null;
+  if(s.mode==='construct'){
+    /* the compass step: from the first square's base midpoint, swing its top corner down */
+    const m=v(x+Hr/2,y+Hr), top=v(x+Hr,y);
+    under.push([turn(v(x,y)),turn(v(x+Hr,y)),turn(v(x+Hr,y+Hr)),turn(v(x,y+Hr))]);
+    shapes.push({pts:turnOpen(arcPts(m,top,v(x+Wr,y+Hr),24)),c:C,n:0,cls:9});
+    dots.push(turn(m));
+    /* two diagonals meet at the spiral's eye */
+    rays.push([turn(v(x,y+Hr)),turn(v(x+Wr,y))],[turn(v(x+Wr,y+Hr)),turn(v(x+Hr,y))]);
+  }
+  /* first every square, then the spiral through them */
+  const depth=Math.round(s.phiDepth), sqs=[];
+  for(let k=0;k<depth&&Math.min(w,h)>0.8;k++){
+    const side=Math.min(w,h), dir=k%4;   /* left, top, right, bottom */
+    let sx=x, sy=y, rest;
+    if(dir===0) rest=[x+side,y,w-side,h];
+    else if(dir===1) rest=[x,y+side,w,h-side];
+    else if(dir===2){sx=x+w-side; rest=[x,y,w-side,h]}
+    else{sy=y+h-side; rest=[x,y,w,h-side]}
+    const pts=[v(sx,sy),v(sx+side,sy),v(sx+side,sy+side),v(sx,sy+side)];
+    sqs.push({pts,side,rest});
+    shapes.push({pts:pts.map(turn),c:turn(v(sx+side/2,sy+side/2)),n:4,cls:k});
+    [x,y,w,h]=rest;
+  }
+  /* each quarter circle ends on the corner its square shares with the next,
+     starts where the last one ended, and turns round the corner between */
+  const near=(a,b,t)=>len(sub(a,b))<t;
+  let start=null;
+  sqs.forEach((q,k)=>{
+    const t=q.side*1e-3, nx=sqs[k+1];
+    const end=nx?q.pts.find(a=>nx.pts.some(b=>near(a,b,t))):null;
+    const inRest=a=>a.x>=q.rest[0]-t&&a.x<=q.rest[0]+q.rest[2]+t&&a.y>=q.rest[1]-t&&a.y<=q.rest[1]+q.rest[3]+t;
+    let from=start, to=end;
+    if(!from&&to) from=q.pts.find(a=>Math.abs(len(sub(a,to))-q.side*Math.SQRT2)<t);   /* the first: opposite its end */
+    if(from&&!to) to=q.pts.find(a=>Math.abs(len(sub(a,from))-q.side*Math.SQRT2)<t);   /* the last: opposite its start */
+    if(!from||!to) return;
+    const cs=q.pts.filter(a=>Math.abs(len(sub(a,from))-q.side)<t&&Math.abs(len(sub(a,to))-q.side)<t);
+    const c0=cs.find(inRest)||cs[0];
+    if(c0&&s.mode!=='mosaic'&&s.mode!=='jali') shapes.push({pts:turnOpen(arcPts(c0,from,to,Math.max(6,Math.ceil(q.side/4)))),c:C,n:0,cls:k});
+    start=to;
+  });
+  return {shapes,under,rays,dots,info:{}};
+}
 
 /* ============================================================ grid designer
    Robert Field's method [30]: a pattern is straight lines between points of a
@@ -4581,6 +5015,8 @@ function editSig(){
     case 'tess': return st.tessFam === 'regular' ? `tess:${st.tessType}`
       : `tess:${st.subFam}:${st.subFam === 'rosette' ? st.subSegments + (st.subMirror ? 'm' : '') : st.subFam === 'koch' ? st.tessKochBase : ''}`;
     case 'voro': return `voro:${st.vlayout}`;
+    case 'phi': return `phi:${st.phiForm}:${st.phiForm === 'sun' && st.phiCells ? 1 : 0}`;
+    case 'guil': return `guil:${st.glForm}:${st.glTile ? 1 : 0}`;
     case 'subst': return `subst:${st.subRule}`;
     default: return st.engine;
   }
@@ -4812,6 +5248,7 @@ function setEditMode(on){
   EL.on = !!on && st.engine !== 'gridp';
   EL.start = null; EL.hit = null;
   const bar = $('editBar'), btn = $('btnEditInDraw');
+  const sbar = document.querySelector('.stage-bar'); if(sbar) sbar.classList.toggle('editing', EL.on);
   if(bar) bar.style.display = EL.on ? 'inline-flex' : 'none';
   if(btn){ btn.classList.toggle('on', EL.on); btn.innerHTML = EL.on ? '<span>✓</span> Done editing' : '<span><i class=ic data-i=pencil></i></span> Edit'; }
   const svg = document.getElementById('svg'); if(svg) svg.style.cursor = EL.on ? 'crosshair' : '';
@@ -5214,7 +5651,7 @@ function render(){
     s+=`</g><g stroke="${P.acc}" stroke-opacity="${st.engine==='multi'?.55:.8}" stroke-width="${st.engine==='multi'?1.3:1}" stroke-dasharray="${st.engine==='multi'?'5 4':'3 3'}">`;
     for(const [a,b] of rays) s+=`<line x1="${f(a.x)}" y1="${f(a.y)}" x2="${f(b.x)}" y2="${f(b.y)}"/>`;
     s+=`</g><g fill="${P.acc}">`;
-    for(const d of dots) s+=`<circle cx="${f(d.x)}" cy="${f(d.y)}" r="2.6"/>`;
+    for(const d of dots) s+=`<circle cx="${f(d.x)}" cy="${f(d.y)}" r="${d.col?3.4:2.6}"${d.col?` fill="${d.col}"`:''}/>`;
     const sc0=strokeColours(shapes,P);
     s+=`</g><g fill="none" stroke-width="${w}" stroke-linejoin="round">`;
     shapes.forEach((sh,i)=>{s+=`<path d="${shapeD(sh,r,E)}" stroke="${sc0[i]}"/>`});
@@ -5376,6 +5813,9 @@ function render(){
     const inset=Math.max(10,w*2);
     s+=`<rect x="${inset}" y="${inset}" width="${W-2*inset}" height="${H-2*inset}" fill="none" stroke="${st.mode==='jali'?P.mat:P.acc}" stroke-width="${Math.max(6,w*2)}"/>`;
   }
+  /* the pattern runs on past the page; fade that part so the page reads as
+     what gets exported (removed from every export) */
+  s+=`<path id="bleed" d="M${-W*4} ${-H*4}H${W*5}V${H*5}H${-W*4}Z M0 0V${f(H)}H${f(W)}V0Z" fill="${P.bg}" fill-opacity=".78" fill-rule="evenodd" pointer-events="none"/>`;
   s+=editOverlaySvg(E,P);
   document.getElementById('svg').innerHTML=s;
   if(EL.on) editPaintOverlay();
@@ -5408,6 +5848,21 @@ function updateInfo(shapes,measured){
     const R=SUBST[st.subRule]||SUBST.penrose;
     bits.push(`<b>${R.name}</b>`,`depth ${st.subDepth}`,`${shapes.length} tiles`,`scale ${R.factor}`);
     if(!R.areaExact) bits.push('<span class="warn">fractal — not area filling</span>');
+  }
+  if(st.engine==='phi'){
+    if(st.phiForm==='sun'){
+      const off=Math.abs(st.phiAngle-GOLDEN_ANGLE);
+      bits.push(`<b>${Math.round(st.phiSeeds)} seeds at ${(+st.phiAngle).toFixed(2)}°</b>`,
+        off<0.05?'the golden angle (137.51°): seeds pack evenly':`${off.toFixed(2)}° off the golden angle: gaps and straight arms appear`);
+    }else if(st.phiForm==='penta') bits.push(`<b>${Math.round(st.phiDepth)} nested pentagrams</b>`,'diagonal : side = φ','each star φ² smaller');
+    else bits.push(`<b>φ = ${PHI.toFixed(6)}…</b>`,`${Math.round(st.phiDepth)} squares`,'every leftover rectangle is golden again');
+  }
+  if(st.engine==='guil'){
+    if(guilSpiro(st)){ const t=guilTeeth(st);
+      bits.push(`<b>${t.R} : ${t.r} → ${t.petals} petal${t.petals===1?'':'s'}</b>`,st.glForm==='epi'?'epitrochoid':'hypotrochoid',`closes after ${t.turns} turn${t.turns===1?'':'s'}`) }
+    else bits.push(`<b>${st.glForm==='wave'?'Wave bands':'Rose engine'}</b>`,`${Math.round(st.glRings)} ${st.glForm==='wave'?'rows':'rings'}`);
+    bits.push(`× ${Math.round(st.glCopies)} cop${st.glCopies>1?'ies':'y'}`);
+    if(GUIL_SHOWN<Math.round(st.glCopies)) bits.push(`<span class="warn">${GUIL_SHOWN} drawn: this curve is long, fewer copies keep it fast</span>`);
   }
   if(st.engine==='multi'){
     const N=Math.round(st.mN), shapesN=new Set(shapes.map(s=>s.cls)).size;
@@ -5461,7 +5916,7 @@ function thumbMarkup(key){
     clampAll();
     let inner;
     if(st.engine==='gridp'){ inner=renderGrid(true); }
-    else { render(); inner=document.getElementById('svg').innerHTML; }
+    else { render(); inner=document.getElementById('svg').innerHTML.replace(/<path id="bleed"[^>]*><\/path>|<path id="bleed"[^>]*\/>/,''); }
     const x=W*0.14, y=H*0.14, w=W*0.72, h=H*0.72;
     html='<svg viewBox="'+x+' '+y+' '+w+' '+h+'" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">'+inner+'</svg>';
   }catch(err){ html=''; }
@@ -5537,6 +5992,53 @@ function buildGridLib(){
 }
 let paramTab = 'geo'; // 'geo' | 'color' | 'art'
 
+/* what each control does, in plain words: shown when hovering its label */
+const HINTS={
+  angle:'How sharp the star points are. Low angles give fat, flower-like shapes; high angles give long, thin points.',
+  scale:'How big the pattern is: the length of one edge (or the radius) on the page.',
+  rotation:'Turns the whole pattern.',
+  round:'Rounds off every corner, from crisp points to soft blobs.',
+  width:'Thickness of the lines, or of the ribs left between openings when cut out.',
+  frame:'Draws a border around the edge of the page.',
+  dual:'Swaps every tile for a point and every corner for a tile: the tiling\'s mirror image (its Laves dual).',
+  tiling:'The grid of polygons the stars are built on.',
+  tessType:'Which arrangement of regular polygons covers the page.',
+  tessFam:'Regular: a repeating tiling. Fractal: shapes split into smaller copies of themselves.',
+  tessEdge:'Changes each tile edge: straight, pointed darts, curved petals or zig-zags.',
+  tessKerf:'Leaves a gap between tiles, like the cut width of a laser or saw.',
+  tessDual:'Overlays the dual grid: tile centres joined across every shared edge.',
+  subFam:'The rule that splits each shape into smaller ones.',
+  subDepth:'How many times the splitting repeats. Each step multiplies the detail.',
+  subScale:'How large each smaller copy is compared to its parent.',
+  subTwist:'Turns each new level a little, for a spiral look.',
+  subRule:'Which shapes split into smaller copies of themselves.',
+  mN:'How many families of parallel lines are crossed. 5 gives Penrose tilings, 8 gives eight-fold patterns.',
+  mOffset:'Slides the line families. Whole numbers give a perfectly symmetric centre.',
+  mDisorder:'Jitters the lines for a hand-made, irregular look.',
+  mMotif:'Draws an Islamic star inside every tile instead of the bare tiles.',
+  seed:'A different number gives a different random arrangement.',
+  vlayout:'Where the seed points go: a repeating grid, a radial mandala or a random scatter.',
+  vrepeat:'How many times the pattern repeats across the page.',
+  vcount:'How many cells there are.',
+  vjitter:'How far each seed wanders from its grid position.',
+  vrelax:'Evens out cell sizes. More passes give rounder, more even cells.',
+  vsym:'How many-fold the mandala is.',
+  phiForm:'Rectangle: whirling squares and the golden spiral. Sunflower: seeds turned by the golden angle. Pentagram: stars inside stars.',
+  phiSeeds:'How many seeds the sunflower has.',
+  phiAngle:'Turn from one seed to the next. 137.5° (the golden angle) packs them evenly; anything else makes straight arms.',
+  phiGrad:'Seeds grow from centre to rim (positive) or shrink (negative).',
+  phiCells:'Gives every seed the area nearest to it, so the cells fill the disc.',
+  glForm:'Spirograph: a wheel rolling round a ring. Rose engine: wavy rings. Wave bands: rows of waves for borders.',
+  glR:'Teeth on the fixed ring. Ring ÷ common factor = number of petals.',
+  glr:'Teeth on the rolling wheel. Smaller wheels make more loops.',
+  glD:'How far the pen sits from the wheel\'s centre. Over 100% the pen is outside the wheel and draws loops.',
+  glCopies:'Draws the curve again and again, each copy turned a little: the shimmering banknote look.',
+  glSpread:'How far the copies turn in total, as a share of one petal.',
+  glTile:'Repeats the design across the whole page.',
+  gType:'Square grid or triangle grid to draw on.',
+  gSym:'Copies every line you draw by mirrors and turns.',
+  colourBy:'How colours are given out to the tiles.'
+};
 function renderCtrlRow(c){
   let h = '';
   if(c.type==='seg'){
@@ -5545,20 +6047,20 @@ function renderCtrlRow(c){
   }else if(c.type==='acts'){
     h+=`<div class="row" style="display:flex;gap:6px">`+c.acts.map(([id,lab])=>`<button class="btn" data-act="${id}" style="flex:1">${lab}</button>`).join('')+`</div>`;
   }else if(c.type==='sel'){
-    h+=`<div class="row"><div class="rlab"><span>${cv(c.label)}</span></div>
+    h+=`<div class="row"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><div class="rlab"><span>${cv(c.label)}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</span></div>
       <select data-k="${c.k}">${cv(c.opts).map(([val,lab])=>
         `<option value="${val}"${st[c.k]===val?' selected':''}>${lab}</option>`).join('')}</select></div>`;
   }else if(c.type==='chk'){
-    h+=`<label class="chk"><input type="checkbox" data-k="${c.k}" ${st[c.k]?'checked':''}> ${cv(c.label)}</label>`;
+    h+=`<label class="chk"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><input type="checkbox" data-k="${c.k}" ${st[c.k]?'checked':''}> ${cv(c.label)}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</label>`;
   }else{
     const mn=cv(c.min), mx=cv(c.max), lbl=cv(c.label);
     const K=Kpx();
-    const lo=c.pct?0:(c.len?+(mn/K).toPrecision(3):mn), hi=c.pct?100:(c.len?+(mx*8/K).toPrecision(3):mx), sp=c.pct?1:(c.len?'any':c.step);
+    const lo=c.pct?0:(c.len?+(mn/K).toPrecision(3):mn), hi=c.pct?100:(c.len?+(mx*8/K).toPrecision(3):mx), sp=c.pct?1:(c.len?'any':cv(c.step));
     const unit=c.pct?'%':(c.len?st.units:(c.unit||'').trim());
-    h+=`<div class="row"><div class="rlab"><span>${lbl}</span>
+    h+=`<div class="row"${HINTS[c.k]?` title="${HINTS[c.k]}"`:''}><div class="rlab"><span>${lbl}${HINTS[c.k]?' <i class="hint" aria-hidden="true">?</i>':''}</span>
       <span class="val"><input type="number" class="num" data-k="${c.k}" min="${lo}" max="${hi}" step="${sp}"
         aria-label="${lbl}">${unit?`<u>${unit}</u>`:''}</span></div>
-    <input type="range" data-k="${c.k}" min="${mn}" max="${mx}" step="${c.step}" value="${st[c.k]}"></div>`;
+    <input type="range" data-k="${c.k}" min="${mn}" max="${mx}" step="${cv(c.step)}" value="${st[c.k]}"></div>`;
   }
   return h;
 }
@@ -5655,7 +6157,8 @@ function buildLists(){
       stg.classList.toggle('fullscreen');
       const isFs = stg.classList.contains('fullscreen');
       bfs.classList.toggle('on', isFs);
-      bfs.innerHTML = isFs ? '<span><i class=ic data-i=x></i></span> Exit Fullscreen' : '<span><i class=ic data-i=expand></i></span> Fullscreen';
+      bfs.innerHTML = isFs ? '<span><i class=ic data-i=x></i></span><span class="bl"> Exit Fullscreen</span>' : '<span><i class=ic data-i=expand></i></span><span class="bl"> Fullscreen</span>';
+      bfs.setAttribute('aria-label', isFs ? 'Exit fullscreen' : 'Fullscreen');
       render();
     };
   }
@@ -5759,7 +6262,7 @@ function buildLists(){
     if(!rows.length) return '';
     return `<div class="grp">${gname}<em>${gnote}</em></div>`+rows.map(([k,t])=>
       `<div class="item${k===st.tiling?' on':''}" data-t="${k}"><span class="item-thumb" data-th="t:${k}">${THUMBS.get('t:'+k)||''}</span><span class="item-name">${t.label}</span><small>${t.vf}</small></div>`).join('');
-  }).join('')+`<div class="card" style="margin-top:10px"><b>Dual (Laves)</b>Each of these can also be shown as its dual — 18 tessellations in all. Two of the eight Archimedean tilings, the snub square 3.3.4.3.4 and snub hexagonal 3.3.3.3.6, are not yet built.</div>`:'';
+  }).join('')+`<div class="card" style="margin-top:10px"><b>Dual (Laves)</b>Each of these can also be shown as its dual. All 11 Archimedean tilings are here (3 regular and 8 semi-regular, as in Critchlow's <i>Order in Space</i>), including the chiral snub square 3.3.4.3.4 and snub hexagonal 3.3.3.3.6, plus five demi-regular tilings with two kinds of corner.</div>`:'';
   $('tilings').querySelectorAll('[data-t]').forEach(el=>el.onclick=()=>{st.tiling=el.dataset.t;buildLists();render();sync()});
 
   const e=ENGINES.find(x=>x.id===st.engine);
@@ -5826,6 +6329,7 @@ function buildParams(){
     h += `<div class="insp-sec">${pickRow()}<div class="insp-desk">
       <div class="insp-hdr">
         <span>${eng.name}</span>
+        <button class="btn btn-sm" id="btnResetEngine" type="button" title="Put this pattern's settings back to their defaults (colours and page size stay). Undo brings them back." style="font-size:10.5px;padding:2px 7px;margin-left:auto;margin-right:6px">↺ Reset</button>
         <button class="btn btn-sm" id="btnChangeEngine" type="button" style="font-size:10.5px;padding:2px 7px">Engines &amp; Tilings ▾</button>
       </div>
       <div style="font-size:11.5px;color:var(--mute);margin-bottom:10px">${eng.sub}</div>`;
@@ -5928,6 +6432,16 @@ function buildParams(){
   const pkS = $('pickSend'); if(pkS) pkS.onclick = () => openAddPatternModal('current');
   const pkA = $('pickAdd'); if(pkA) pkA.onclick = () => openAddPatternModal('pic');
 
+  const bre = $('btnResetEngine');
+  if(bre) bre.onclick = () => {
+    const keep = { pal: st.pal, palMode: st.palMode, cHue: st.cHue, cSpread: st.cSpread, cSat: st.cSat, cLight: st.cLight,
+      cContrast: st.cContrast, cReverse: st.cReverse, colourBy: st.colourBy, units: st.units, artW: st.artW, artH: st.artH, mode: st.mode };
+    st = Object.assign({}, DEF, (ENGINES.find(x => x.id === st.engine) || {}).def, { engine: st.engine }, keep);
+    st.eAdd = ''; st.eDel = ''; st.eSig = '';
+    if(EL.on) setEditMode(false);
+    clampAll(); buildLists(); buildParams(); render(); sync();
+    showToast('Settings reset. Press Ctrl+Z to undo.', 'info');
+  };
   const bce = $('btnChangeEngine');
   if(bce) bce.onclick = () => {
     $('p-designer').classList.remove('drawer-collapsed');
@@ -6064,6 +6578,49 @@ function sync(){
   const q=Object.entries(st).filter(([k,v])=>DEF[k]!==v)
     .map(([k,v])=>k+'='+(typeof v==='boolean'?(v?1:0):v)).join('&');
   history.replaceState(null,'',q?'#'+q:location.pathname+location.search);
+  designRecord();
+}
+
+/* undo / redo for the whole design. Every change already passes through
+   sync(), so a snapshot is taken there — once the change settles, so dragging a
+   slider is one step, not a hundred */
+const DH={past:[],future:[],last:null,timer:0,restoring:false};
+function designRecord(){
+  if(DH.restoring) return;
+  clearTimeout(DH.timer);
+  DH.timer=setTimeout(()=>{
+    const now=JSON.stringify(st);
+    if(DH.last===null){ DH.last=now; return; }
+    if(now===DH.last) return;
+    DH.past.push(DH.last); if(DH.past.length>100) DH.past.shift();
+    DH.future=[]; DH.last=now; designButtons();
+  },350);
+}
+function designRestore(json){
+  DH.restoring=true;
+  try{
+    st=Object.assign({},DEF,JSON.parse(json));
+    setDualGridActive(isDualGridActive());
+    if(EL.on) setEditMode(false);
+    GP.start=null; GP.splinePts=null;
+    buildLists(); buildParams(); render(); sync();
+  }finally{ DH.restoring=false; }
+  DH.last=json; designButtons();
+}
+function designUndo(){
+  clearTimeout(DH.timer);
+  const now=JSON.stringify(st);
+  if(DH.last!==null&&now!==DH.last){ DH.past.push(DH.last); DH.last=now; }   /* a change still settling */
+  if(!DH.past.length) return;
+  DH.future.push(now); designRestore(DH.past.pop());
+}
+function designRedo(){
+  if(!DH.future.length) return;
+  DH.past.push(JSON.stringify(st)); designRestore(DH.future.pop());
+}
+function designButtons(){
+  const u=document.getElementById('dUndo'), r=document.getElementById('dRedo');
+  if(u) u.disabled=!DH.past.length; if(r) r.disabled=!DH.future.length;
 }
 function load(){
   if(!location.hash) return;
@@ -6289,6 +6846,7 @@ function exportPNG({ dpi, scale } = {}){
   const inches = st.artW * UNITS[st.units].mm / 25.4, realDpi = W * sc / inches;
   const svg = $('svg').cloneNode(true);
   const ov = svg.querySelector('#ov'); if(ov) ov.remove();
+  const bl = svg.querySelector('#bleed'); if(bl) bl.remove();
   const guides = svg.querySelector('#gp-guides'); if(guides) guides.remove();
   const snapBadge = svg.querySelector('#gp-smart-snap-badge'); if(snapBadge) snapBadge.remove();
   const curP = svg.querySelector('#gp-prev'); if(curP) curP.remove();
@@ -6348,6 +6906,7 @@ function exportSVG(){
   try {
     const svg = $('svg').cloneNode(true);
     const ov = svg.querySelector('#ov'); if(ov) ov.remove();
+    const bl = svg.querySelector('#bleed'); if(bl) bl.remove();
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     /* trim to the artwork: everything sits inside a group clipped to the page */
     const wrap = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -6469,6 +7028,34 @@ function doRandomise(){
     st.tiling = ks[Math.floor(R()*ks.length)];
     st.angle = 20 + Math.floor(R()*55);
     st.dual = R() < 0.35;
+  } else if(st.engine === 'phi'){
+    st.phiForm = ['rect','sun','sun','penta'][Math.floor(R()*4)];
+    st.phiDepth = 4 + Math.floor(R()*10);
+    st.phiSeeds = 100 + Math.floor(R()*900);
+    st.phiAngle = R() < 0.6 ? 137.5 : +(132 + R()*12).toFixed(2);
+    st.phiCells = R() < 0.6;
+    st.phiDot = 40 + Math.floor(R()*60);
+    st.phiGrad = Math.floor(R()*200) - 100;
+    clampAll();
+    buildLists(); buildParams(); render(); sync();
+    showToast('Generated random variations', 'info');
+    return;
+  } else if(st.engine === 'guil'){
+    st.glForm = ['hypo','hypo','epi','rose','wave'][Math.floor(R()*5)];
+    st.glR = 40 + Math.floor(R()*120);
+    st.glr = 5 + Math.floor(R()*Math.min(90, st.glR - 6));
+    st.glD = 30 + Math.floor(R()*100);
+    st.glCopies = [1, 12, 24, 40, 60, 85, 120][Math.floor(R()*7)];
+    st.glSpread = R() < 0.6 ? 100 : Math.floor(R()*100);
+    st.glShrink = R() < 0.7 ? 0 : Math.floor(R()*50);
+    st.glLobes = 3 + Math.floor(R()*24);
+    st.glAmp = 4 + Math.floor(R()*30);
+    st.glRings = 6 + Math.floor(R()*40);
+    st.glPhase = Math.floor(R()*100);
+    clampAll();
+    buildLists(); buildParams(); render(); sync();
+    showToast('Generated random variations', 'info');
+    return;
   } else if(st.engine === 'multi'){
     st.mN = [4,5,5,7,8,9,11,12][Math.floor(R()*8)];
     st.mOffset = Math.round(R()*100)/100;
@@ -6574,6 +7161,9 @@ if(resetBtn) resetBtn.onclick = fitView;
 
 const ziBtn = $('zi');
 if(ziBtn) ziBtn.onclick = zoomIn;
+
+const dUndoBtn = $('dUndo'); if(dUndoBtn) dUndoBtn.onclick = designUndo;
+const dRedoBtn = $('dRedo'); if(dRedoBtn) dRedoBtn.onclick = designRedo;
 
 const zoBtn = $('zo');
 if(zoBtn) zoBtn.onclick = zoomOut;
@@ -6866,6 +7456,7 @@ function patternLattice(){
     return { T1: rot(mul(t1, scale), ang), T2: rot(mul(t2, scale), ang) };
   };
   if(st.engine === 'pic') return tiling(st.tiling || 'octasq', st.scale);
+  if(st.engine === 'guil' && st.glTile && st.glForm !== 'wave'){ const sp = guilSpacing(st); return { T1: v(sp, 0), T2: v(0, sp) }; }
   if(st.engine === 'voro' && PERIODIC(st)){ const { ux, uy } = unitOf(st, W); return { T1: v(ux, 0), T2: v(0, uy) }; }
   if(st.engine !== 'tess') return null;
   if(st.tessFam === 'regular') return tiling(st.tessType || 'hex', st.scale);
@@ -7133,7 +7724,7 @@ window.addEventListener('keydown', e => {
     if(stg && stg.classList.contains('fullscreen')){
       stg.classList.remove('fullscreen');
       const bfs = $('btnStageFullscreen');
-      if(bfs){ bfs.classList.remove('on'); bfs.innerHTML = '<span><i class=ic data-i=expand></i></span> Fullscreen'; }
+      if(bfs){ bfs.classList.remove('on'); bfs.innerHTML = '<span><i class=ic data-i=expand></i></span><span class="bl"> Fullscreen</span>'; bfs.setAttribute('aria-label', 'Fullscreen'); }
       render();
     }
     return;
@@ -7172,6 +7763,12 @@ window.addEventListener('keydown', e => {
   } else if(e.key === '[' || e.key === ']'){
     e.preventDefault();
     cyclePreset(e.key === ']' ? 1 : -1);
+  } else if((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')){
+    /* the drawing grid and the edit layer keep their own Ctrl+Z */
+    if(st.engine !== 'gridp' && !EL.on){
+      e.preventDefault();
+      if(e.key.toLowerCase() === 'y' || e.shiftKey) designRedo(); else designUndo();
+    }
   } else if(e.key === '?'){
     e.preventDefault();
     toggleShortcutsModal();
