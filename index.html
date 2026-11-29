@@ -1181,7 +1181,18 @@ nav.studio-nav a.on{background:transparent;box-shadow:inset 0 -2px 0 var(--accen
 .seg button{border:0;border-radius:7px;padding:5px 12px;font-weight:700;font-size:12.5px}
 .seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow-sm)}
 .seg button:hover:not(.on){background:transparent;color:var(--ink)}
-.stage-bar{padding:10px 16px;gap:10px}
+.stage-bar{padding:10px 16px;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+/* while editing, the edit tools join the bar: let it take a second row */
+.stage-bar.editing{flex-wrap:wrap;overflow-x:visible}
+/* each part keeps its own column, so hiding a side panel can't slide the
+   canvas into the panel's empty column */
+main>aside.l{grid-column:1} main>.stage{grid-column:2} main>aside.r{grid-column:3}
+.stage-bar>*{flex:none}
+/* the toolbar stays on one row: as the canvas column narrows, the less-used
+   buttons drop their words (their tooltips stay), then the view icons go */
+.stage{container-type:inline-size;container-name:stage}
+@container stage (max-width:1040px){ .stage-bar .bl{display:none} .stage-bar{gap:5px;padding:8px 10px} }
+@container stage (max-width:760px){ #modes .mi{display:none} #modes button{padding:5px 9px} }
 .canvas-artboard-wrap{background:radial-gradient(circle,color-mix(in srgb,var(--ink) 16%,transparent) 1px,transparent 1.4px) 0 0/22px 22px,var(--bg);padding:24px}
 .canvas{background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible}
 .stage-footer{background:var(--panel)}
@@ -1405,12 +1416,12 @@ details.adv>summary::-webkit-details-marker{display:none}
       <button class="btn btn-sm" id="howtoClose" type="button">Got it</button>
     </div>
     <div class="stage-bar">
-      <button class="btn btn-sm" id="btnToggleDrawer" title="Show or hide the pattern list">
-        <span><i class=ic data-i=menu></i></span> Patterns
+      <button class="btn btn-sm" id="btnToggleDrawer" title="Show or hide the pattern list" aria-label="Patterns">
+        <span><i class=ic data-i=menu></i></span><span class="bl"> Patterns</span>
       </button>
       <div class="bar-sep"></div>
       <div class="seg" id="modes"></div>
-      <button class="btn btn-sm" id="btnStageDualGrid" style="display:inline-flex;align-items:center;gap:5px" title="Toggle Dual (Laves) Grid Lattice Overlay"><span>⬡</span> Dual Grid</button>
+      <button class="btn btn-sm" id="btnStageDualGrid" style="display:inline-flex;align-items:center;gap:5px" title="Dual grid: join tile centres across every shared edge" aria-label="Dual grid"><span>⬡</span><span class="bl"> Dual Grid</span></button>
       <button class="btn btn-sm pri" id="btnEditInDraw" style="display:none;align-items:center;gap:5px" title="Edit the pattern directly: draw and erase lines on it. Every edit repeats across the whole pattern."><span><i class=ic data-i=pencil></i></span> Edit</button>
       <div class="seg" id="editBar" style="display:none">
         <button id="eToolLine" class="on" title="Draw a line: click a start point, then an end point. Keeps going from the last point; Esc or right-click stops.">Line</button>
@@ -1432,8 +1443,8 @@ details.adv>summary::-webkit-details-marker{display:none}
         <button id="reset" title="Fit canvas view (0 or F)">Fit</button>
         <button id="zi" title="Zoom in (+)">+</button>
       </div>
-      <button class="btn btn-sm" id="btnStageFullscreen" title="Maximize canvas / full window (F11)"><span><i class=ic data-i=expand></i></span> Fullscreen</button>
-      <button class="btn btn-sm" id="btnToggleInspector" title="Show or hide the settings panel"><span><i class=ic data-i=sliders></i></span> Settings</button>
+      <button class="btn btn-sm" id="btnStageFullscreen" title="Fill the window with the canvas (Esc to leave)" aria-label="Fullscreen"><span><i class=ic data-i=expand></i></span><span class="bl"> Fullscreen</span></button>
+      <button class="btn btn-sm" id="btnToggleInspector" title="Show or hide the settings panel" aria-label="Settings"><span><i class=ic data-i=sliders></i></span><span class="bl"> Settings</span></button>
       <button class="btn btn-sm" id="stageRnd" style="display:none" title="Randomise pattern (R)"><i class=ic data-i=dice></i></button>
     </div>
     <div class="canvas-artboard-wrap">
@@ -5237,6 +5248,7 @@ function setEditMode(on){
   EL.on = !!on && st.engine !== 'gridp';
   EL.start = null; EL.hit = null;
   const bar = $('editBar'), btn = $('btnEditInDraw');
+  const sbar = document.querySelector('.stage-bar'); if(sbar) sbar.classList.toggle('editing', EL.on);
   if(bar) bar.style.display = EL.on ? 'inline-flex' : 'none';
   if(btn){ btn.classList.toggle('on', EL.on); btn.innerHTML = EL.on ? '<span>✓</span> Done editing' : '<span><i class=ic data-i=pencil></i></span> Edit'; }
   const svg = document.getElementById('svg'); if(svg) svg.style.cursor = EL.on ? 'crosshair' : '';
@@ -6145,7 +6157,8 @@ function buildLists(){
       stg.classList.toggle('fullscreen');
       const isFs = stg.classList.contains('fullscreen');
       bfs.classList.toggle('on', isFs);
-      bfs.innerHTML = isFs ? '<span><i class=ic data-i=x></i></span> Exit Fullscreen' : '<span><i class=ic data-i=expand></i></span> Fullscreen';
+      bfs.innerHTML = isFs ? '<span><i class=ic data-i=x></i></span><span class="bl"> Exit Fullscreen</span>' : '<span><i class=ic data-i=expand></i></span><span class="bl"> Fullscreen</span>';
+      bfs.setAttribute('aria-label', isFs ? 'Exit fullscreen' : 'Fullscreen');
       render();
     };
   }
@@ -7711,7 +7724,7 @@ window.addEventListener('keydown', e => {
     if(stg && stg.classList.contains('fullscreen')){
       stg.classList.remove('fullscreen');
       const bfs = $('btnStageFullscreen');
-      if(bfs){ bfs.classList.remove('on'); bfs.innerHTML = '<span><i class=ic data-i=expand></i></span> Fullscreen'; }
+      if(bfs){ bfs.classList.remove('on'); bfs.innerHTML = '<span><i class=ic data-i=expand></i></span><span class="bl"> Fullscreen</span>'; bfs.setAttribute('aria-label', 'Fullscreen'); }
       render();
     }
     return;
